@@ -1,0 +1,7 @@
+* text=auto
+# C/C++ source files
+*.h   text eol=lf
+*.cpp text eol=lf
+# ini
+*.ini text eol=lf
+*.gdextension text eol=lf

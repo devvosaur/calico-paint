@@ -1,0 +1,9 @@
+root=true
+
+[*]
+charset=utf-8
+
+[*.{h,cpp}]
+end_of_line=lf
+indent_style=tab
+indent_size=4

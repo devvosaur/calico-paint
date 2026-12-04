@@ -1,0 +1,8 @@
+[configuration]
+entry_symbol = "calico_paint_library_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+macos.debug = "res://addons/calico_paint/bin/libcalico-paint.darwin.debug.dylib"
+macos.release = "res://addons/calico_paint/bin/libcalico-paint.darwin.release.dylib"
