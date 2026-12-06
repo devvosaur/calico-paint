@@ -1,0 +1,13 @@
+#ifndef CALICO_GLSL_DATA_SCENE
+#define CALICO_GLSL_DATA_SCENE
+
+struct Scene
+{
+    mat4 projection;
+    mat4 view;
+    mat4 model;
+    ivec2 workspace_size;
+    ivec2 uv_space_size;
+};
+
+#endif // CALICO_GLSL_DATA_SCENE

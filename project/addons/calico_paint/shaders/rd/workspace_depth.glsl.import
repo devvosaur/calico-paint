@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://bt3t7662es4jy"
+path="res://.godot/imported/workspace_depth.glsl-479cd3100a2684710d03aa0c1f8b0095.res"
+
+[deps]
+
+source_file="res://addons/calico_paint/shaders/rd/workspace_depth.glsl"
+dest_files=["res://.godot/imported/workspace_depth.glsl-479cd3100a2684710d03aa0c1f8b0095.res"]
+
+[params]
+

@@ -1,0 +1,59 @@
+#ifndef CALICO_GODOT_TYPES_H
+#define CALICO_GODOT_TYPES_H
+#include <godot_cpp/variant/rid.hpp>
+#include <godot_cpp/templates/local_vector.hpp>
+#include <godot_cpp/variant/vector2i.hpp>
+#include <godot_cpp/variant/typed_array.hpp>
+#include <godot_cpp/variant/transform3d.hpp>
+#include <godot_cpp/variant/projection.hpp>
+
+namespace godot 
+{ 
+class RenderingDevice; 
+class Object;
+class ArrayMesh;
+class Texture2D;
+class String;
+class ObjectID;
+class Variant;
+class Callable;
+class RDShaderSPIRV;
+template <typename T>
+class Ref;
+template <typename T>
+class BitField;
+}
+
+namespace calico
+{
+	
+using godot::RID;
+using godot::LocalVector;
+using godot::RenderingDevice;
+using godot::Vector2i;
+using godot::Transform3D;
+using godot::Projection;
+using godot::Object;
+using godot::ArrayMesh;
+using godot::Texture2D;
+template <typename T>
+using Ref = godot::Ref<T>;
+template <typename T>
+using TypedArray = godot::TypedArray<T>;
+
+using godot::PackedVector2Array;
+using godot::PackedVector3Array;
+using godot::PackedInt32Array;
+using godot::PackedByteArray;
+
+using godot::String;
+using godot::ObjectID;
+using godot::Variant;
+using godot::Callable;
+using godot::RDShaderSPIRV;
+
+template<typename T>
+using BitField = godot::BitField<T>;
+}
+
+#endif  // CALICO_GODOT_TYPES_H

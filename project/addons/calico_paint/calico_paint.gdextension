@@ -6,3 +6,5 @@ reloadable = false
 [libraries]
 macos.debug = "res://addons/calico_paint/bin/libcalico-paint.darwin.debug.dylib"
 macos.release = "res://addons/calico_paint/bin/libcalico-paint.darwin.release.dylib"
+windows.debug = "res://addons/calico_paint/bin/libcalico-paint.windows.debug.dll"
+windows.release = "res://addons/calico_paint/bin/libcalico-paint.windows.release.dll"

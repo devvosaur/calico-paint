@@ -2,8 +2,10 @@
 #include <gdextension_interface.h>
 #include <godot_cpp/core/defs.hpp>
 #include <godot_cpp/godot.hpp>
+#include "calico/calico_painter.h"
 
 using namespace godot;
+using namespace calico;
 
 void initialize_calico_paint_module(ModuleInitializationLevel p_level);
 void uninitialize_calico_paint_module(ModuleInitializationLevel p_level);
@@ -25,12 +27,19 @@ GDExtensionBool GDE_EXPORT calico_paint_library_init(GDExtensionInterfaceGetProc
 
 }
 
+// x macros
+#define CALICO_CLASSES(x) \
+	x(CalicoPainter)
+
+
 void initialize_calico_paint_module(ModuleInitializationLevel p_level)
 {
 	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE)
 	{
 		return;
 	}
+
+	CALICO_CLASSES(GDREGISTER_CLASS)
 }
 
 void uninitialize_calico_paint_module(ModuleInitializationLevel p_level)
