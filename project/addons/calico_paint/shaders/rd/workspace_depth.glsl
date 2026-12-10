@@ -1,8 +1,9 @@
 #[vertex]
 #version 450
-#include "res://addons/calico_paint/shaders/rd/data/scene.glslinc"
+#include "res://addons/calico_paint/shaders/rd/shader_data_model"
+#include "res://addons/calico_paint/shaders/rd/shader_structs"
 
-layout(set=0, binding=0, std430) readonly buffer SceneBuffer
+layout(set=SET_WORLD, binding=BIND_WORLD_SCENE, std430) readonly buffer SceneBuffer
 {
     Scene scene; 
 };

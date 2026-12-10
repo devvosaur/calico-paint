@@ -2,8 +2,6 @@
 #define CALICO_GPU_DATA_H
 #include <cstdint>
 #include <type_traits>
-#include <bit>
-#include <algorithm>
 #include "calico/godot_types.h"
 #define REQUIRE_PODLIKE(m_type) \
 	static_assert(std::is_trivially_constructible_v<m_type>, #m_type " must be trivially constructible"); \
@@ -17,30 +15,24 @@ namespace calico::gpu
 static_assert(sizeof(float) == 4, "expecting 4 byte floats");
 static_assert(sizeof(uint32_t) == sizeof(int32_t) && sizeof(int32_t) == 4, "expecting 4 bytes (un)signed ints");
 
-struct alignas(16) Mat4
+struct alignas(16) mat4
 {
 	float m[16];
 };
-REQUIRE_PODLIKE(Mat4)
+REQUIRE_PODLIKE(mat4)
 
+struct alignas(8) ivec2 { uint32_t p[2]; };
+struct alignas(8) vec2 { float p[2]; };
+struct alignas(16) vec4 { float p[4]; };
 
-template <typename T, std::size_t N>
-struct alignas(std::min(std::bit_ceil(sizeof(T) * N), std::size_t{ 16 })) TVecN
-{
-	T p[N];
-};
-using Vec2i = TVecN<int32_t, 2>;
-using Vec4f = TVecN<float, 4>;
-static_assert(sizeof(Vec2i) == sizeof(Vector2i), "vec type matching size required");
+REQUIRE_PODLIKE(ivec2)
+REQUIRE_PODLIKE(vec2)
+REQUIRE_PODLIKE(vec4)
+using uint = uint32_t;
 
-struct alignas(16) Scene
-{
-	Mat4 projection;
-	Mat4 view;
-	Mat4 model;
-	Vec2i workspace_size;
-	Vec2i uv_space_size;
-};
+static_assert(sizeof(ivec2) == sizeof(Vector2i), "vec type matching size required");
+
+#include "shader_structs"
 
 REQUIRE_PODLIKE(Scene)
 

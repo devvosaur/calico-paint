@@ -15,7 +15,7 @@
 #include <godot_cpp/classes/rd_pipeline_color_blend_state.hpp>
 #include <godot_cpp/classes/rd_pipeline_depth_stencil_state.hpp>
 #include "calico/lambda_callable.h"
-#include "calico/shader_data_model.h"
+#include "shader_data_model"
 
 using namespace godot;
 
@@ -171,15 +171,15 @@ void CalicoPainter::_rt_init()
 	{
 		// create sets that do not need re-creation
 		Ref<RDUniform> sb_uniform = memnew(RDUniform);
-		sb_uniform->set_binding(gpu::world::SCENE);
+		sb_uniform->set_binding(BIND_WORLD_SCENE);
 		sb_uniform->set_uniform_type(RenderingDevice::UNIFORM_TYPE_STORAGE_BUFFER);
 		sb_uniform->add_id(scene_buffer);
 		Ref<RDUniform> lin_sampler_uniform = memnew(RDUniform);
-		lin_sampler_uniform->set_binding(gpu::world::LIN_SAMPLER);
+		lin_sampler_uniform->set_binding(BIND_WORLD_LIN_SAMPLER);
 		lin_sampler_uniform->set_uniform_type(RenderingDevice::UNIFORM_TYPE_SAMPLER);
 		lin_sampler_uniform->add_id(lin_sampler);
 		
-		scene_set = rd->uniform_set_create({ sb_uniform, lin_sampler_uniform }, depth_prepass.pipeline.shader, gpu::set::WORLD);
+		scene_set = rd->uniform_set_create({ sb_uniform, lin_sampler_uniform }, depth_prepass.pipeline.shader, SET_WORLD);
 		ERR_FAIL_COND(!rd->uniform_set_is_valid(scene_set));
 		
 	}
@@ -656,7 +656,7 @@ void CalicoPainter::_rt_dispatch_passes()
 	rd->draw_list_bind_render_pipeline(list, depth_prepass.pipeline.pipeline);
 	rd->draw_list_bind_vertex_array(list, mesh.vertex_array);
 	rd->draw_list_bind_index_array(list, mesh.index_array);
-	rd->draw_list_bind_uniform_set(list, scene_set, gpu::set::WORLD);
+	rd->draw_list_bind_uniform_set(list, scene_set, SET_WORLD);
 	rd->draw_list_draw(list, true, 1);
 	rd->draw_list_end();
 	

@@ -1,0 +1,27 @@
+#ifndef CALICO_SHADER_STRUCTS
+#define CALICO_SHADER_STRUCTS
+
+struct Scene
+{
+    mat4 projection;
+    mat4 view;
+    mat4 model;
+    ivec2 workspace_size;
+    ivec2 uv_space_size;
+};
+
+struct StrokePoint
+{
+    vec2 pos;
+    uint tilt; // snorm 16 x and y 
+    float strength;
+};
+
+struct StrokeSegment
+{
+    StrokePoint a;
+    StrokePoint b;
+};
+
+
+#endif // CALICO_SHADER_STRUCTS

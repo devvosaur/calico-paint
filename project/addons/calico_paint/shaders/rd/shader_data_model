@@ -1,0 +1,29 @@
+#ifndef CALICO_SHADER_DATA_MODEL
+#define CALICO_SHADER_DATA_MODEL
+// formats
+#define STROKE_FMT r16
+
+// sets
+#define SET_WORLD   0
+#define SET_BRUSH   1
+#define SET_PASS    2
+
+// binding points
+
+// world
+#define BIND_WORLD_SCENE            0
+#define BIND_WORLD_LIN_SAMPLER      1
+
+// brush
+#define BIND_BRUSH_DATA             0
+#define BIND_BRUSH_TEXTURE          1
+
+// passes
+
+// accumulate (compute)
+#define BIND_ACCUMULATE_STROKE_SEGMENTS     0
+#define BIND_ACCUMULATE_STROKE_OVERLAY      1
+
+
+
+#endif // CALICO_SHADER_DATA_MODEL

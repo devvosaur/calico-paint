@@ -2,11 +2,15 @@ cmake_minimum_required(VERSION 4.2)
 
 add_library(calico_paint SHARED)
 
+set(CALICO_GLSL_COMMON "addons/calico_paint/shaders/rd")
+set(CALICO_FS_SHADER_PATH "${PROJECT_SOURCE_DIR}/project/${CALICO_GLSL_COMMON}")
+
 target_include_directories(calico_paint 
     PUBLIC 
         ${CMAKE_CURRENT_SOURCE_DIR}/include
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CALICO_FS_SHADER_PATH}
 )
 
 # ---- MSVC hack: unset default config for exceptions ----
@@ -24,16 +28,15 @@ target_compile_options(calico_paint
          $<$<CXX_COMPILER_ID:MSVC>: /Zc:preprocessor >
 )
 
-set(CALICO_GLSL_COMMON "addons/calico_paint/shaders/rd")
-set(CALICO_FS_SHADER_PATH "${PROJECT_SOURCE_DIR}/project/${CALICO_GLSL_COMMON}")
-file(GLOB_RECURSE GLSL_SHADERS CONFIGURE_DEPENDS "${CALICO_FS_SHADER_PATH}/*.glsl")
-file(GLOB_RECURSE ALL_SHADER_INC CONFIGURE_DEPENDS "${CALICO_FS_SHADER_PATH}/*.glslinc")
+
+file(GLOB_RECURSE GLSL_SHADERS CONFIGURE_DEPENDS "${CALICO_FS_SHADER_PATH}/*")
+list(FILTER GLSL_SHADERS EXCLUDE REGEX "\\.import$")
 file(GLOB_RECURSE ALL_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp")
 file(GLOB_RECURSE ALL_PRIVATE_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h")
 file(GLOB_RECURSE ALL_PUBLIC_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/include/*.h")
 target_sources(calico_paint
     PRIVATE
-        ${ALL_SOURCES} ${GLSL_SHADERS} ${ALL_SHADER_INC}
+        ${ALL_SOURCES} ${GLSL_SHADERS} 
     PRIVATE FILE_SET private_headers TYPE HEADERS FILES ${ALL_PRIVATE_HEADERS}
     PUBLIC FILE_SET headers TYPE HEADERS FILES ${ALL_PUBLIC_HEADERS} 
 )
