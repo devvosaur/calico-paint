@@ -154,6 +154,7 @@ void CalicoPainter::_rt_init()
 			.vertex_fmt = vertex_fmt,
 			.samples = RenderingDevice::TEXTURE_SAMPLES_1,
 			.cull_mode = RenderingDevice::POLYGON_CULL_BACK,
+			.primitive_type = RenderingDevice::RENDER_PRIMITIVE_TRIANGLES,
 			.depth_test = true,
 			.depth_write = true
 		});
@@ -460,8 +461,9 @@ void CalicoPainter::_rt_set_workspace_size(Vector2i i_size)
 	workspace_size = i_size;
 
 	depth_texture = _rt_create_texture2d(DEPTH_FORMAT, workspace_size, DEPTH_USAGE, false);
+	ERR_FAIL_COND(!rd->texture_is_valid(depth_texture));
 	stroke_overlay_texture = _rt_create_texture2d(STROKE_FORMAT, workspace_size, RenderingDevice::TEXTURE_USAGE_STORAGE_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT);
-
+	ERR_FAIL_COND(!rd->texture_is_valid(stroke_overlay_texture));
 	// now create FB_DEPTH framebuffer
 	framebuffers[FB_DEPTH].framebuffer = rd->framebuffer_create({ depth_texture }, framebuffers[FB_DEPTH].fmt);
 	ERR_FAIL_COND(!rd->framebuffer_is_valid(framebuffers[FB_DEPTH].framebuffer));
@@ -488,6 +490,9 @@ void CalicoPainter::_bind_methods()
 	ClassDB::bind_method(D_METHOD("flush"), &CalicoPainter::flush);
 	ClassDB::bind_method(D_METHOD("set_camera_data", "i_camera_transform", "i_projection"), &CalicoPainter::set_camera_data);
 	ClassDB::bind_method(D_METHOD("set_model_matrix", "i_model_transform"), &CalicoPainter::set_model_matrix);
+
+	ClassDB::bind_method(D_METHOD("get_depth_texture"), &CalicoPainter::get_depth_texture);
+	ClassDB::bind_method(D_METHOD("get_work_texture"), &CalicoPainter::get_work_texture);
 }
 
 void CalicoPainter::_rt_destroy_fb(unsigned int fb_id)
@@ -530,6 +535,8 @@ RenderPipeline CalicoPainter::_rt_render_pipeline_create(const RenderPipelineCre
 	ms_state->set_sample_count(SAMPLE_COUNT);
 	Ref<RDPipelineRasterizationState> raster_state = memnew(RDPipelineRasterizationState);
 	raster_state->set_cull_mode(info.cull_mode);
+	raster_state->set_front_face(RenderingDevice::POLYGON_FRONT_FACE_COUNTER_CLOCKWISE);
+	raster_state->set_wireframe(false);
 	Ref<RDPipelineDepthStencilState> ds_state = memnew(RDPipelineDepthStencilState);
 	ds_state->set_enable_depth_test(info.depth_test),
 	ds_state->set_enable_depth_write(info.depth_write);
@@ -594,15 +601,30 @@ void CalicoPainter::flush()
 	render_thread_dispatch(&CalicoPainter::_rt_flush);
 }
 
+RID CalicoPainter::get_depth_texture() const
+{
+	RenderingServer* rs = RenderingServer::get_singleton();
+	ERR_FAIL_COND_V(!rs || !rs->is_on_render_thread(), RID{});
+	return depth_texture;
+}
+
+RID CalicoPainter::get_work_texture() const
+{
+	RenderingServer* rs = RenderingServer::get_singleton();
+	ERR_FAIL_COND_V(!rs || !rs->is_on_render_thread(), RID{});
+	return work_texture;
+}
+
 void CalicoPainter::_rt_flush()
 {
 	ERR_FAIL_COND(!is_ready());
 	ERR_FAIL_COND(!rd->texture_is_valid(target_texture) || !rd->texture_is_valid(depth_texture));
 	
-	if (!has_pending_work())
-	{
-		return;
-	}
+	
+	// if (!has_pending_work())
+	// {
+	// 	return;
+	// }
 	
 	// update all sets
 	_rt_update_resource_sets();
@@ -630,7 +652,7 @@ void CalicoPainter::_rt_update_resource_sets()
 void CalicoPainter::_rt_dispatch_passes()
 {
 	// depth prepass
-	int64_t list = rd->draw_list_begin(framebuffers[FB_DEPTH].framebuffer);
+	int64_t list = rd->draw_list_begin(framebuffers[FB_DEPTH].framebuffer, RenderingDevice::DRAW_CLEAR_DEPTH, {}, 0.f); // reverse-z
 	rd->draw_list_bind_render_pipeline(list, depth_prepass.pipeline.pipeline);
 	rd->draw_list_bind_vertex_array(list, mesh.vertex_array);
 	rd->draw_list_bind_index_array(list, mesh.index_array);

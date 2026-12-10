@@ -38,6 +38,10 @@ public:
 	void commit();
 	// flush data: accumulate stroke data into the stroke overlay, apply the strokes to the work texture
 	void flush();
+
+	// these must be accessed only from the render thread
+	RID get_depth_texture() const;
+	RID get_work_texture() const;
 private:
 	template <typename F, typename ...Args>
 	void render_thread_dispatch(F&& i_method, Args&&... i_args)
