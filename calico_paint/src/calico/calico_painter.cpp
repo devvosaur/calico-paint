@@ -24,7 +24,7 @@ namespace calico
 
 constexpr RenderingDevice::DataFormat DEPTH_FORMAT = RenderingDevice::DATA_FORMAT_D32_SFLOAT;
 static const BitField<RenderingDevice::TextureUsageBits> DEPTH_USAGE = RenderingDevice::TEXTURE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT;
-constexpr RenderingDevice::DataFormat STROKE_FORMAT = RenderingDevice::DATA_FORMAT_R16_SFLOAT;
+constexpr RenderingDevice::DataFormat STROKE_FORMAT = RenderingDevice::DATA_FORMAT_R16_UNORM;
 static const BitField<RenderingDevice::TextureUsageBits> STROKE_STAMP_USAGE = RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT;
 constexpr RenderingDevice::TextureSamples SAMPLE_COUNT = RenderingDevice::TEXTURE_SAMPLES_1;
 

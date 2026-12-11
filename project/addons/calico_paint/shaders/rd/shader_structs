@@ -24,4 +24,12 @@ struct StrokeSegment
 };
 
 
+struct Brush
+{
+    float radius;
+    float opacity;
+    // uint mode;
+};
+
+
 #endif // CALICO_SHADER_STRUCTS

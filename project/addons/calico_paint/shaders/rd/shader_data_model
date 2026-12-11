@@ -1,7 +1,8 @@
 #ifndef CALICO_SHADER_DATA_MODEL
 #define CALICO_SHADER_DATA_MODEL
 // formats
-#define STROKE_FMT r16
+// stroke format is R16_UNORM for uniform precision in [0, 1]
+#define STROKE_FMT r16 
 
 // sets
 #define SET_WORLD   0
@@ -16,7 +17,6 @@
 
 // brush
 #define BIND_BRUSH_DATA             0
-#define BIND_BRUSH_TEXTURE          1
 
 // passes
 

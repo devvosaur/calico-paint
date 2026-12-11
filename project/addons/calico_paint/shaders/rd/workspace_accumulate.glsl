@@ -1,0 +1,71 @@
+#[compute]
+#version 450
+#include "res://addons/calico_paint/shaders/rd/shader_data_model"
+#include "res://addons/calico_paint/shaders/rd/shader_structs"
+
+layout(local_size_x=8, local_size_y=8, local_size_z=1) in;
+
+
+layout(set=SET_BRUSH, binding=BIND_BRUSH_DATA, std430) readonly buffer BrushBuffer
+{
+    Brush brush;
+};
+
+layout(set=SET_PASS, binding=BIND_ACCUMULATE_STROKE_SEGMENTS, std430) readonly buffer StrokeBuffer
+{
+    StrokeSegment segments[];
+};
+
+layout(set=SET_PASS, binding=BIND_ACCUMULATE_STROKE_OVERLAY, STROKE_FMT) uniform image2D stroke_overlay;
+
+layout(push_constant, std430) uniform PushConstants
+{
+    StrokeBatchInfo batch;
+};
+
+#define EPSILON 1e-4f
+
+
+void main()
+{
+    ivec2 coords = ivec2(gl_GlobalInvocationID.xy) + batch.bb_min;
+    ivec2 max_bounds = min(imageSize(stroke_overlay), batch.bb_max);
+    if (coords.x < 0 || coords.y < 0 || coords.x >= max_bounds.x || coords.y >= max_bounds.y)
+    {
+        // out of bounds (e.g. out of the image bounds OR out of the desired region due to workgroup size)
+        return;
+    }
+
+    // get current stroke overlay
+    float value = imageLoad(stroke_overlay, coords).r;
+    
+    uint stroke_count = batch.stroke_count;
+    float r_sq = brush.radius * brush.radius;
+    
+    for (uint i = 0; i < stroke_count; ++i)
+    {
+        // nearest point on line, i.e. solve min(||C - P||) with p within A, B.
+        // project C onto the line passing through A and B and clamp the projected point (P) to the segment range
+        // the distance between C and P is the shortest
+        StrokeSegment segm = segments[i];
+        vec2 ba = segm.b.pos - segm.a.pos;
+        vec2 ca = coords - segm.a.pos;
+        float segm_len_sq = dot(ba, ba); // segment squared length
+        float t = abs(segm_len_sq) < EPSILON ? 0.f : dot(ca, ba) / segm_len_sq; // time on line passing by A and B, wrt point A
+        t = clamp(t, 0.f, 1.f);
+        vec2 p = segm.a.pos + t * ba;
+        
+        vec2 cp = coords - p;
+        float dist_sq = dot(cp, cp);
+        if (dist_sq < r_sq)
+        {
+            // interpolate the strength at time t across the segment
+            float w = mix(segm.a.strength, segm.b.strength, t);
+            value = max(value, w * brush.opacity); // for a classic brush, get the highest value for accumulation
+        }
+    }
+    
+    // update the stroke overlay texture
+    imageStore(stroke_overlay, coords, vec4(value));
+    
+}
