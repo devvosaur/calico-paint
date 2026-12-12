@@ -3,6 +3,7 @@
 #include <godot_cpp/variant/rid.hpp>
 #include <godot_cpp/templates/local_vector.hpp>
 #include <godot_cpp/variant/vector2i.hpp>
+#include <godot_cpp/variant/vector2.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 #include <godot_cpp/variant/projection.hpp>
@@ -11,6 +12,7 @@ namespace godot
 { 
 class RenderingDevice; 
 class Object;
+class RefCounted;
 class ArrayMesh;
 class Texture2D;
 class String;
@@ -31,9 +33,11 @@ using godot::RID;
 using godot::LocalVector;
 using godot::RenderingDevice;
 using godot::Vector2i;
+using godot::Vector2;
 using godot::Transform3D;
 using godot::Projection;
 using godot::Object;
+using godot::RefCounted;
 using godot::ArrayMesh;
 using godot::Texture2D;
 template <typename T>
@@ -45,6 +49,7 @@ using godot::PackedVector2Array;
 using godot::PackedVector3Array;
 using godot::PackedInt32Array;
 using godot::PackedByteArray;
+using godot::PackedFloat32Array;
 
 using godot::String;
 using godot::ObjectID;

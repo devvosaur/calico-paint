@@ -3,7 +3,7 @@
 #include "res://addons/calico_paint/shaders/rd/shader_data_model"
 #include "res://addons/calico_paint/shaders/rd/shader_structs"
 
-layout(local_size_x=8, local_size_y=8, local_size_z=1) in;
+layout(local_size_x=ACCUMULATE_WORKGROUP_DIM_X, local_size_y=ACCUMULATE_WORKGROUP_DIM_Y, local_size_z=1) in;
 
 
 layout(set=SET_BRUSH, binding=BIND_BRUSH_DATA, std430) readonly buffer BrushBuffer

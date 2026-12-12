@@ -14,6 +14,7 @@
 namespace calico
 {
 using godot::RenderingServer;
+class CalicoBrush;
 
 class CalicoPainter : public Object
 {
@@ -32,6 +33,13 @@ public:
 	bool has_pending_work() const { return pending_work.load(std::memory_order_acquire); }
 	bool set_camera_data(const Transform3D& i_camera_transform, const Projection& i_projection);
 	bool set_model_matrix(const Transform3D& i_model_transform);
+	bool set_brush_data(Ref<CalicoBrush> i_brush);
+	/*
+		Packed* Array should be passed by reference.Expected data : data should represent segments.This is a list of segment. 
+		Each segment is composed of two data points, each containing 5 floats (position(x, y), tilt x, tilt y, current strength). 
+		The current strength must combine the brush strength with the input strength (or not??? and brush data will store brush strength as well. Final strength = brush strength * input strength)
+	*/ 
+	void push_strokes(PackedFloat32Array i_data);
 	// cancel pending work
 	void cancel();
 	// commit pending work: copy the work texture onto the target texture and clear all pending data
@@ -42,6 +50,7 @@ public:
 	// these must be accessed only from the render thread
 	RID get_depth_texture() const;
 	RID get_work_texture() const;
+	RID get_stroke_overlay_texture() const;
 private:
 	template <typename F, typename ...Args>
 	void render_thread_dispatch(F&& i_method, Args&&... i_args)
@@ -61,7 +70,9 @@ private:
 	void _rt_destroy_fb(unsigned int fb_id);
 	int64_t _rt_create_fb_fmt(const AttachmentInfo* attachments, const std::size_t count);
 	RenderPipeline _rt_render_pipeline_create(const RenderPipelineCreateInfo& info);
+	Pipeline _rt_compute_pipeline_create(Ref<RDShaderSPIRV> spv);
 	void _rt_destroy_pipeline(Pipeline& src);
+	void _rt_destroy_set(RID& set);
 	void _rt_cancel();
 	void _rt_clear_pending_work();
 	void _rt_flush();
@@ -106,18 +117,25 @@ private:
 	// resources
 	mutable std::mutex resource_mutex;
 	gpu::Scene scene;
-	
+	gpu::Brush brush;
+	gpu::StrokeBatchInfo stroke_batch;
+	LocalVector<gpu::StrokeSegment> strokes;
 	// dirty flags
 	bool scene_buf_dirty;
-	
+	bool brush_buf_dirty;
 	
 	// buffers
 	RID scene_buffer;
+	RID brush_buffer;
+	RID stroke_buffer;
 	// sets
 	RID scene_set;
+	RID brush_set;
+	RID acc_stroke_set;
 	
 	// pipelines
 	RenderPipeline depth_prepass;
+	Pipeline workspace_accumulate;
 	
 	// scratch
 	PackedByteArray copy_buf;

@@ -21,9 +21,10 @@ struct alignas(16) mat4
 };
 REQUIRE_PODLIKE(mat4)
 
-struct alignas(8) ivec2 { uint32_t p[2]; };
-struct alignas(8) vec2 { float p[2]; };
-struct alignas(16) vec4 { float p[4]; };
+struct alignas(8) ivec2 { int32_t x, y; };
+struct alignas(8) uvec2 { uint32_t x, y; };
+struct alignas(8) vec2 { float x, y; };
+struct alignas(16) vec4 { float x, y, z, w; };
 
 REQUIRE_PODLIKE(ivec2)
 REQUIRE_PODLIKE(vec2)
@@ -35,11 +36,16 @@ static_assert(sizeof(ivec2) == sizeof(Vector2i), "vec type matching size require
 #include "shader_structs"
 
 REQUIRE_PODLIKE(Scene)
+REQUIRE_PODLIKE(StrokeSegment)
+REQUIRE_PODLIKE(StrokeBatchInfo)
+REQUIRE_PODLIKE(Brush)
 
 void store_transform(const Transform3D& i_transform, float(&o_mat)[16]);
 void store_projection(const Projection& i_projection, float(&o_mat)[16]);
 
 String get_shader_path(const String& i_shader_name);
+
+uint32_t pack_snorm2x16(float x, float y);
 }
 
 #endif // CALICO_GPU_DATA_H

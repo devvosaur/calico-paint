@@ -1,4 +1,5 @@
 #include "calico/gpu_data.h"
+#include <godot_cpp/core/math.hpp>
 namespace calico::gpu
 {
 
@@ -40,5 +41,14 @@ String get_shader_path(const String& i_shader_name)
 	return vformat("%s/%s.glsl", sh_dir, i_shader_name);
 }
 
+static inline int16_t to_int16(float t)
+{
+	using namespace godot;
+	return int16_t(Math::round(Math::clamp(t, -1.f, 1.f) * 32767));
+}
+uint32_t pack_snorm2x16(float x, float y)
+{
+	return uint32_t(uint16_t(to_int16(x))) | (uint32_t(uint16_t(to_int16(y))) << 16);
+}
 
 }
