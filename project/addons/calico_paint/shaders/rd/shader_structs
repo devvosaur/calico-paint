@@ -24,6 +24,14 @@ struct StrokeSegment
 };
 
 
+struct StrokeBatchInfo
+{
+    uint stroke_count;
+    uint _pad0;
+    ivec2 bb_min;
+    ivec2 bb_max;
+    uint _pad1[2];
+};
 struct Brush
 {
     float radius;
