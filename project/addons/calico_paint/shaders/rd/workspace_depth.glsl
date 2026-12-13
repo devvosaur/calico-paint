@@ -8,7 +8,7 @@ layout(set=SET_WORLD, binding=BIND_WORLD_SCENE, std430) readonly buffer SceneBuf
     Scene scene; 
 };
 
-layout(location=0) in vec3 vertex;
+layout(location=VERT_ATTR_POSITION) in vec3 vertex;
 
 void main()
 {

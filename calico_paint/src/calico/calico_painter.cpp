@@ -288,11 +288,11 @@ void CalicoPainter::PainterImpl::initialize()
 			};
 
 		// vertices
-		add_vert_attr(0, 0, 0, RenderingDevice::DATA_FORMAT_R32G32B32_SFLOAT, 12, RenderingDevice::VERTEX_FREQUENCY_VERTEX);
+		add_vert_attr(VERT_ATTR_POSITION, 0, 0, RenderingDevice::DATA_FORMAT_R32G32B32_SFLOAT, 12, RenderingDevice::VERTEX_FREQUENCY_VERTEX);
 		// normals
-		add_vert_attr(1, 1, 0, RenderingDevice::DATA_FORMAT_R32G32B32_SFLOAT, 12, RenderingDevice::VERTEX_FREQUENCY_VERTEX);
+		add_vert_attr(VERT_ATTR_NORMAL, 1, 0, RenderingDevice::DATA_FORMAT_R32G32B32_SFLOAT, 12, RenderingDevice::VERTEX_FREQUENCY_VERTEX);
 		// uvs
-		add_vert_attr(2, 2, 0, RenderingDevice::DATA_FORMAT_R32G32_SFLOAT, 8, RenderingDevice::VERTEX_FREQUENCY_VERTEX);
+		add_vert_attr(VERT_ATTR_UV, 2, 0, RenderingDevice::DATA_FORMAT_R32G32_SFLOAT, 8, RenderingDevice::VERTEX_FREQUENCY_VERTEX);
 
 		vertex_fmt = ctx.rd->vertex_format_create(vertex_attributes);
 	}
