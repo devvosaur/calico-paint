@@ -1,6 +1,7 @@
 #ifndef CALICO_GPU_RESOURCES_H
 #define CALICO_GPU_RESOURCES_H
 #include "calico/godot_types.h"
+#include <godot_cpp/classes/rendering_device.hpp>
 
 namespace calico
 {

@@ -14,11 +14,26 @@
 #include <godot_cpp/classes/rd_pipeline_color_blend_state_attachment.hpp>
 #include <godot_cpp/classes/rd_pipeline_color_blend_state.hpp>
 #include <godot_cpp/classes/rd_pipeline_depth_stencil_state.hpp>
+#include <godot_cpp/classes/texture2drd.hpp>
 #include <godot_cpp/core/math.hpp>
+#include <godot_cpp/classes/rendering_device.hpp>
+#include <godot_cpp/classes/rendering_server.hpp>
+#include <godot_cpp/classes/array_mesh.hpp>
 #include "calico/calico_brush.h"
+#include "calico/lambda_callable.h"
 #include "shader_data_model"
 
 using namespace godot;
+
+namespace calico
+{
+
+template <typename F>
+void render_thread_dispatch(F&& fn) { RenderingServer::get_singleton()->call_on_render_thread(callable_lambda(std::forward<F>(fn))); }
+
+}
+
+#define RENDER_THREAD_DISPATCH ::calico::render_thread_dispatch
 
 namespace calico
 {
@@ -28,88 +43,216 @@ static const BitField<RenderingDevice::TextureUsageBits> DEPTH_USAGE = Rendering
 constexpr RenderingDevice::DataFormat STROKE_FORMAT = RenderingDevice::DATA_FORMAT_R16_UNORM;
 static const BitField<RenderingDevice::TextureUsageBits> STROKE_STAMP_USAGE = RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT;
 constexpr RenderingDevice::TextureSamples SAMPLE_COUNT = RenderingDevice::TEXTURE_SAMPLES_1;
-static constexpr uint32_t GPU_STROKE_BUFFER_SIZE = 1 << 18; // 256kB
+static constexpr uint32_t GPU_STROKE_BUFFER_SIZE = 1U << 18; // 256kB
+
+
+class CalicoPainter::PainterImpl : public std::enable_shared_from_this<CalicoPainter::PainterImpl>
+{
+	// to forbid creation of PainterImpl from outside of the class
+	struct PrivateTag 
+	{ 
+		explicit PrivateTag() = default;
+	};
+public:
+	PainterImpl(PrivateTag) {}
+	static std::shared_ptr<CalicoPainter::PainterImpl> create()
+	{
+		return std::make_shared<CalicoPainter::PainterImpl>(PrivateTag());
+	}
+	~PainterImpl() { }
+	void initialize();
+	void shutdown();
+	void cancel();
+	void flush();
+	void commit();
+	void clear_pending_work();
+	void set_workspace_size(Vector2i i_size);
+	void set_target_texture(RID i_rs_texture);
+	void set_mesh(PackedVector3Array vertices, PackedVector3Array normals, PackedVector2Array uvs, PackedInt32Array indices);
+	void set_camera_data(const Transform3D& i_camera_transform, const Projection& i_projection);
+	void set_model_matrix(const Transform3D& i_model_transform);
+	void set_brush_data(gpu::Brush i_brush);
+	void push_strokes(LocalVector<gpu::StrokeSegment>&& i_strokes);
+	void destroy_mesh();
+	RID get_depth_texture() const { return depth_texture; }
+	RID get_stroke_overlay_texture() const { return stroke_overlay_texture; }
+	RID get_work_texture() const { return work_texture; }
+private:
+	template <typename T>
+	Error buffer_update(RID buf, uint32_t offset, const T* data, uint32_t count)
+	{
+		REQUIRE_PODLIKE(T)
+
+		ERR_FAIL_COND_V(!buf.is_valid(), FAILED);
+
+		uint32_t bytes = (uint32_t)sizeof(T) * count;
+		copy_buf.resize(bytes);
+		std::memcpy(copy_buf.ptrw(), data, bytes);
+		Error err = ctx.rd->buffer_update(buf, offset, bytes, copy_buf);
+		ERR_FAIL_COND_V_MSG(err != OK, err, "failed to update buffer");
+		return err;
+	}
+
+	void update_scene_buffer();
+	void update_brush_buffer();
+	void upload_strokes();
+
+	void run_depth_prepass();
+	void run_accumulate_pass();
+
+	void destroy_workspace_gpu_resources();
+	void destroy_persistent_gpu_resources();
+	void destroy_uvspace_gpu_resources();
+
+	struct RDContext
+	{
+		RenderingDevice* rd = nullptr;
+
+
+		void free_rid(RID& res)
+		{
+			if (res.is_valid())
+			{
+				rd->free_rid(res);
+			}
+			res = RID{};
+		}
+		void buffer_destroy(RID& res) { free_rid(res); }
+		
+
+		void texture_destroy(RID& res)
+		{
+			if (rd->texture_is_valid(res))
+			{
+				rd->free_rid(res);
+			}
+			res = RID{};
+		}
+		void sampler_destroy(RID& res) { free_rid(res); }
+		
+		void framebuffer_destroy(RID& res)
+		{
+			if (rd->framebuffer_is_valid(res))
+			{
+				rd->free_rid(res);
+			}
+			res = RID{};
+		}
+		void uniform_set_destroy(RID& res)
+		{
+			if (rd->uniform_set_is_valid(res))
+			{
+				rd->free_rid(res);
+			}
+			res = RID{};
+		}
+		RID create_texture2d(RenderingDevice::DataFormat fmt, Vector2i size, BitField<RenderingDevice::TextureUsageBits> usage, bool discardable = false);
+		int64_t framebuffer_fmt_create(const AttachmentInfo* attachments, const std::size_t count);
+		RenderPipeline render_pipeline_create(const RenderPipelineCreateInfo& info);
+		Pipeline compute_pipeline_create(Ref<RDShaderSPIRV> spv);
+		void pipeline_destroy(Pipeline& pipeline)
+		{
+			free_rid(pipeline.pipeline);
+			free_rid(pipeline.shader);
+		}
+	};
+	enum FramebufferID : unsigned int
+	{
+		FB_DEPTH, // calculate depth
+		FB_STAMP, // world to UV space, using depth
+		FB_APPLY, // apply changes to the target
+		FB_COUNT
+	};
+
+	RDContext ctx = {};
+	int64_t vertex_fmt = -1;
+	Framebuffer framebuffers[FB_COUNT] = {};
+	GpuMesh mesh = {};
+	RID lin_sampler = {};
+
+	// texture data
+	Vector2i uv_space_size = Vector2i{ 0, 0 }; // how many pixels in the target texture and the stroke texture
+	Vector2i workspace_size = Vector2i{ 0, 0 }; // how many pixels in the camera space? This is used for depth and stroke overlay
+	// workspace space
+	RID depth_texture = RID{};
+	RID stroke_overlay_texture = RID{}; // may be removed if we pass the stroke data directly into the stamp pass
+	// UV space
+	RID stroke_uv_texture = RID{};
+	RID target_texture = RID{}; // non-owned. Target texture in which we will write the accumulated UV data
+	RID work_texture = RID{}; // texture used to apply brushes to the target textures. The result is then copied from this to target texture
+
+	// resources
+	mutable std::mutex resource_mutex;
+	gpu::Scene scene = {};
+	gpu::Brush brush = {};
+	gpu::StrokeBatchInfo stroke_batch = {};
+	LocalVector<gpu::StrokeSegment> strokes = {};
+	// dirty flags
+	bool scene_buf_dirty = true;
+	bool brush_buf_dirty = true;
+
+	// buffers
+	RID scene_buffer = RID{};
+	RID brush_buffer = RID{};
+	RID stroke_buffer = RID{};
+	// sets
+	RID scene_set = RID{};
+	RID brush_set = RID{};
+	RID acc_stroke_set = RID{};
+
+	// pipelines
+	RenderPipeline depth_prepass = {};
+	Pipeline workspace_accumulate = {};
+
+	// scratch
+	PackedByteArray copy_buf = {};
+
+};
 
 CalicoPainter::CalicoPainter()
-	: rd{ nullptr }
-	, vertex_fmt{ -1 }
-	, framebuffers{}
-	, mesh{}
-	, lin_sampler{ }
-	, uv_space_size{ 0, 0 }
-	, workspace_size{ 0, 0 }
-	, depth_texture{ }
-	, stroke_overlay_texture{ }
-	, stroke_uv_texture{ }
-	, target_texture{ }
-	, work_texture{ }
-	, resource_mutex{ }
-	, scene{ }
-	, brush{ }
-	, stroke_batch{ }
-	, strokes{ }
-	, scene_buf_dirty{ false }
-	, brush_buf_dirty{ false }
-	, scene_buffer{ }
-	, brush_buffer{ }
-	, stroke_buffer{ }
-	, scene_set{ }
-	, brush_set{ }
-	, acc_stroke_set{ }
-	, pending_work{ false }
-	, initialized{ false }
+	: pimpl{ PainterImpl::create() }
+	, depth{ memnew(Texture2DRD) }
+	, work{ memnew(Texture2DRD) }
+	, overlay{ memnew(Texture2DRD) }
 {
-	
+	RENDER_THREAD_DISPATCH([ptr = pimpl]() -> void { ptr->initialize(); });
 }
 
 CalicoPainter::~CalicoPainter()
 {
-	ERR_FAIL_COND_MSG(!can_delete_safely(), "painter was not correctly shutdown. There might be some memory leaks.");
+	RENDER_THREAD_DISPATCH([ptr = pimpl]() -> void { ptr->shutdown(); });
 }
 
-void CalicoPainter::initialize()
-{
-	render_thread_dispatch(&CalicoPainter::_rt_init);
-	set_model_matrix(Transform3D{});
-	set_camera_data(Transform3D{}, Projection{});
-}
 
-void CalicoPainter::render_thread_dispatch(Callable cb)
-{
-	ERR_FAIL_COND(!cb.is_valid());
-	RenderingServer* rs = RenderingServer::get_singleton();
-	ERR_FAIL_NULL_MSG(rs, "missing rendering server");
-	rs->call_on_render_thread(cb);
-}
 
-void CalicoPainter::_rt_init()
+void CalicoPainter::PainterImpl::initialize()
 {
 	ResourceLoader* loader = ResourceLoader::get_singleton();
 	ERR_FAIL_NULL(loader);
 	
 	RenderingServer* rs = RenderingServer::get_singleton();
-	rd = rs ? rs->get_rendering_device() : nullptr;
-	ERR_FAIL_NULL_MSG(rd, "missing rendering device");
+	ctx.rd = rs ? rs->get_rendering_device() : nullptr;
+	ERR_FAIL_NULL_MSG(ctx.rd, "missing rendering device");
 
 	{
-		bool supported = rd->texture_is_format_supported_for_usage(DEPTH_FORMAT, DEPTH_USAGE);
+		bool supported =ctx.rd->texture_is_format_supported_for_usage(DEPTH_FORMAT, DEPTH_USAGE);
 		ERR_FAIL_COND_MSG(!supported, vformat("depth format %d - depth and/or sampling is not supported", DEPTH_FORMAT));
 
-		supported = rd->sampler_is_format_supported_for_filter(DEPTH_FORMAT, RenderingDevice::SAMPLER_FILTER_NEAREST);
+		supported = ctx.rd->sampler_is_format_supported_for_filter(DEPTH_FORMAT, RenderingDevice::SAMPLER_FILTER_NEAREST);
 		ERR_FAIL_COND_MSG(!supported, vformat("nearest sampler is not supported with the required depth format %d", DEPTH_FORMAT));
-		supported = rd->texture_is_format_supported_for_usage(STROKE_FORMAT, RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_STORAGE_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT);
+		supported = ctx.rd->texture_is_format_supported_for_usage(STROKE_FORMAT, RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_STORAGE_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT);
 		ERR_FAIL_COND_MSG(!supported, vformat("stroke format %d must be usable for both storage and sampling", STROKE_FORMAT));
-		supported = rd->sampler_is_format_supported_for_filter(STROKE_FORMAT, RenderingDevice::SAMPLER_FILTER_LINEAR);
+		supported = ctx.rd->sampler_is_format_supported_for_filter(STROKE_FORMAT, RenderingDevice::SAMPLER_FILTER_LINEAR);
 		ERR_FAIL_COND_MSG(!supported, vformat("linear sampler is not supported for stroke format %d", STROKE_FORMAT));
 	}
 
 	{
 		// create framebuffer formats
 		AttachmentInfo a_info{ .fmt = DEPTH_FORMAT , .samples = SAMPLE_COUNT, .usage = DEPTH_USAGE };
-		framebuffers[FB_DEPTH].fmt = _rt_create_fb_fmt(&a_info, 1);
+		framebuffers[FB_DEPTH].fmt = ctx.framebuffer_fmt_create(&a_info, 1);
 		ERR_FAIL_COND(framebuffers[FB_DEPTH].fmt < 0);
 		a_info = AttachmentInfo{ .fmt = STROKE_FORMAT, .samples = SAMPLE_COUNT, .usage = STROKE_STAMP_USAGE };
-		framebuffers[FB_STAMP].fmt = _rt_create_fb_fmt(&a_info, 1);
+		framebuffers[FB_STAMP].fmt = ctx.framebuffer_fmt_create(&a_info, 1);
 		ERR_FAIL_COND(framebuffers[FB_STAMP].fmt < 0);
 		
 	}
@@ -124,7 +267,7 @@ void CalicoPainter::_rt_init()
 		sampler_state->set_repeat_u(RenderingDevice::SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE);
 		sampler_state->set_repeat_v(RenderingDevice::SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE);
 		sampler_state->set_repeat_w(RenderingDevice::SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE);
-		lin_sampler = rd->sampler_create(sampler_state);
+		lin_sampler = ctx.rd->sampler_create(sampler_state);
 		ERR_FAIL_COND(!lin_sampler.is_valid());
 	}
 	
@@ -151,14 +294,14 @@ void CalicoPainter::_rt_init()
 		// uvs
 		add_vert_attr(2, 2, 0, RenderingDevice::DATA_FORMAT_R32G32_SFLOAT, 8, RenderingDevice::VERTEX_FREQUENCY_VERTEX);
 
-		vertex_fmt = rd->vertex_format_create(vertex_attributes);
+		vertex_fmt = ctx.rd->vertex_format_create(vertex_attributes);
 	}
 	
 	{
 		// load depth
 		Ref<RDShaderFile> sh_file = loader->load(gpu::get_shader_path("workspace_depth"));
 		ERR_FAIL_COND(sh_file.is_null());
-		depth_prepass = _rt_render_pipeline_create(RenderPipelineCreateInfo{
+		depth_prepass = ctx.render_pipeline_create(RenderPipelineCreateInfo{
 			.spv = sh_file->get_spirv(),
 			.framebuffer_fmt = framebuffers[FB_DEPTH].fmt,
 			.vertex_fmt = vertex_fmt,
@@ -175,16 +318,16 @@ void CalicoPainter::_rt_init()
 		// load workspace_accumulate
 		Ref<RDShaderFile> sh_file = loader->load(gpu::get_shader_path("workspace_accumulate"));
 		ERR_FAIL_COND(sh_file.is_null());
-		workspace_accumulate = _rt_compute_pipeline_create(sh_file->get_spirv());
+		workspace_accumulate = ctx.compute_pipeline_create(sh_file->get_spirv());
 		ERR_FAIL_COND(!workspace_accumulate.is_valid());
 	}
 	
 	
 	{
 		// create buffers
-		scene_buffer = rd->storage_buffer_create(sizeof(gpu::Scene));
-		brush_buffer = rd->storage_buffer_create(sizeof(gpu::Brush));
-		stroke_buffer = rd->storage_buffer_create(GPU_STROKE_BUFFER_SIZE);
+		scene_buffer = ctx.rd->storage_buffer_create(sizeof(gpu::Scene));
+		brush_buffer = ctx.rd->storage_buffer_create(sizeof(gpu::Brush));
+		stroke_buffer = ctx.rd->storage_buffer_create(GPU_STROKE_BUFFER_SIZE);
 		ERR_FAIL_COND(!scene_buffer.is_valid() || !brush_buffer.is_valid() || !stroke_buffer.is_valid());
 	}
 	
@@ -199,8 +342,8 @@ void CalicoPainter::_rt_init()
 		lin_sampler_uniform->set_uniform_type(RenderingDevice::UNIFORM_TYPE_SAMPLER);
 		lin_sampler_uniform->add_id(lin_sampler);
 		
-		scene_set = rd->uniform_set_create({ sb_uniform, lin_sampler_uniform }, depth_prepass.pipeline.shader, SET_WORLD);
-		ERR_FAIL_COND(!rd->uniform_set_is_valid(scene_set));
+		scene_set = ctx.rd->uniform_set_create({ sb_uniform, lin_sampler_uniform }, depth_prepass.pipeline.shader, SET_WORLD);
+		ERR_FAIL_COND(!ctx.rd->uniform_set_is_valid(scene_set));
 		
 
 		// brush
@@ -208,56 +351,61 @@ void CalicoPainter::_rt_init()
 		brush_uniform->set_binding(BIND_BRUSH_DATA);
 		brush_uniform->set_uniform_type(RenderingDevice::UNIFORM_TYPE_STORAGE_BUFFER);
 		brush_uniform->add_id(brush_buffer);
-		brush_set = rd->uniform_set_create({ brush_uniform }, workspace_accumulate.shader, SET_BRUSH);
-		ERR_FAIL_COND(!rd->uniform_set_is_valid(brush_set));
+		brush_set = ctx.rd->uniform_set_create({ brush_uniform }, workspace_accumulate.shader, SET_BRUSH);
+		ERR_FAIL_COND(!ctx.rd->uniform_set_is_valid(brush_set));
 	}
 	
-	initialized.store(true, std::memory_order_release);
+	set_camera_data(Transform3D{}, Projection{});
+	set_model_matrix(Transform3D{});
 }
 
-void CalicoPainter::_rt_shutdown()
+void CalicoPainter::PainterImpl::shutdown()
 {
-	if (!is_ready())
-	{
-		return;
-	}
-	_rt_destroy_mesh();
-	for (unsigned int i = 0; i < FB_COUNT; ++i)
-	{
-		_rt_destroy_fb(i);
-	}
+	destroy_uvspace_gpu_resources();
+	destroy_workspace_gpu_resources();
+	destroy_mesh();
+	destroy_persistent_gpu_resources();
+}
 
+void CalicoPainter::PainterImpl::destroy_workspace_gpu_resources()
+{
+	ctx.framebuffer_destroy(framebuffers[FB_DEPTH].framebuffer);
 
-	_rt_destroy_texture(depth_texture);
-	_rt_destroy_texture(stroke_overlay_texture);
-	_rt_destroy_texture(work_texture);
-	_rt_destroy_texture(stroke_uv_texture);
-	target_texture = RID{}; // target texture is not owned
-	rd->free_rid(lin_sampler);
-	lin_sampler = RID{};
+	ctx.uniform_set_destroy(acc_stroke_set);
 
-	// destroy sets
-	_rt_destroy_set(scene_set);
-	_rt_destroy_set(brush_set);
-	_rt_destroy_set(acc_stroke_set);
+	ctx.texture_destroy(depth_texture);
+	ctx.texture_destroy(stroke_overlay_texture);
+	workspace_size = Vector2i{ 0, 0 };
+}
 
-	// destroy (owned) buffers
-	rd->free_rid(scene_buffer);
-	scene_buffer = RID{};
-	rd->free_rid(brush_buffer);
-	brush_buffer = RID{};
-	rd->free_rid(stroke_buffer);
-	stroke_buffer = RID{};
+void CalicoPainter::PainterImpl::destroy_uvspace_gpu_resources()
+{
+	ctx.framebuffer_destroy(framebuffers[FB_APPLY].framebuffer);
+	ctx.framebuffer_destroy(framebuffers[FB_STAMP].framebuffer);
+	ctx.texture_destroy(work_texture);
+	ctx.texture_destroy(stroke_uv_texture);
+	target_texture = RID{}; // not owned
+	uv_space_size = Vector2i{ 0, 0 };
+}
 
-	// destroy pipelines
-	_rt_destroy_pipeline(depth_prepass.pipeline);
-	_rt_destroy_pipeline(workspace_accumulate);
+void CalicoPainter::PainterImpl::destroy_persistent_gpu_resources()
+{
+	// destroy resources that remain alive until the painter must be shutdown
+
+	ctx.uniform_set_destroy(scene_set);
+	ctx.uniform_set_destroy(brush_set);
+
+	ctx.sampler_destroy(lin_sampler);
+
+	ctx.buffer_destroy(scene_buffer);
+	ctx.buffer_destroy(brush_buffer);
+	ctx.buffer_destroy(stroke_buffer);
+
+	// destroy (persistent) pipelines that do not depend on special framebuffers
+	ctx.pipeline_destroy(depth_prepass.pipeline);
+	ctx.pipeline_destroy(workspace_accumulate);
 	
-	workspace_size = uv_space_size = Vector2i{ 0, 0 };
-	
-	rd = nullptr;
-	pending_work.store(false, std::memory_order_release);
-	initialized.store(false, std::memory_order_release);
+	ctx = {};
 }
 
 
@@ -265,7 +413,7 @@ void CalicoPainter::set_mesh(Ref<ArrayMesh> i_mesh, int32_t i_surface /*= 0*/)
 {
 	if (i_mesh.is_null())
 	{
-		render_thread_dispatch(&CalicoPainter::_rt_destroy_mesh);
+		RENDER_THREAD_DISPATCH([ptr = pimpl]() -> void { ptr->destroy_mesh(); });
 		return;
 	}
 
@@ -289,30 +437,15 @@ void CalicoPainter::set_mesh(Ref<ArrayMesh> i_mesh, int32_t i_surface /*= 0*/)
 	PackedVector3Array normals = mesh_data[Mesh::ARRAY_NORMAL];
 	PackedVector2Array uvs = mesh_data[Mesh::ARRAY_TEX_UV];
 	PackedInt32Array indices = mesh_data[Mesh::ARRAY_INDEX];
-	render_thread_dispatch(&CalicoPainter::_rt_set_mesh, vertices, normals, uvs, indices);
+	RENDER_THREAD_DISPATCH(
+		[ptr = pimpl, vertices = std::move(vertices), normals = std::move(normals), uvs = std::move(uvs), indices = std::move(indices)]() -> void 
+		{
+			ptr->set_mesh(vertices, normals, uvs, indices);
+		}
+	);
+	
 }
 
-void CalicoPainter::_rt_destroy_pipeline(Pipeline& src)
-{
-	if (src.pipeline.is_valid())
-	{
-		rd->free_rid(src.pipeline);
-	}
-	if (src.shader.is_valid())
-	{
-		rd->free_rid(src.shader);
-	}
-	src = {};
-}
-
-void CalicoPainter::_rt_destroy_set(RID& set)
-{
-	if (rd->uniform_set_is_valid(set))
-	{
-		rd->free_rid(set);
-	}
-	set = RID{};
-}
 
 void CalicoPainter::set_target_texture(Ref<Texture2D> i_target)
 {
@@ -323,43 +456,48 @@ void CalicoPainter::set_target_texture(Ref<Texture2D> i_target)
 		texture = i_target->get_rid();
 	}
 
-	render_thread_dispatch(&CalicoPainter::_rt_set_target_texture, texture);
+	RENDER_THREAD_DISPATCH(
+		[ptr = pimpl, texture = texture, work = work]() -> void 
+		{ 
+			ptr->set_target_texture(texture); 
+			work->set_texture_rd_rid(ptr->get_work_texture());
+		}
+	);
 }
 
-void CalicoPainter::shutdown()
-{
-	render_thread_dispatch(&CalicoPainter::_rt_shutdown);
-}
 
 void CalicoPainter::set_workspace_size(Vector2i i_size)
 {
-	render_thread_dispatch(&CalicoPainter::_rt_set_workspace_size, i_size);
+	RENDER_THREAD_DISPATCH(
+		[ptr = pimpl, i_size, depth = depth, overlay = overlay]() -> void 
+		{ 
+			ptr->set_workspace_size(i_size); 
+			depth->set_texture_rd_rid(ptr->get_depth_texture());
+			overlay->set_texture_rd_rid(ptr->get_stroke_overlay_texture());
+		}
+	);
 }
 
 
-void CalicoPainter::_rt_destroy_mesh()
+void CalicoPainter::PainterImpl::destroy_mesh()
 {
 	if (!mesh.is_valid())
 	{
 		return;
 	}
 
-	rd->free_rid(mesh.index_array);
-	rd->free_rid(mesh.vertex_array);
-	rd->free_rid(mesh.index_buffer);
+	ctx.free_rid(mesh.index_array);
+	ctx.free_rid(mesh.vertex_array);
+	ctx.free_rid(mesh.index_buffer);
 	for (RID buf : mesh.vertex_buffers)
 	{
-		rd->free_rid(buf);
+		ctx.buffer_destroy(buf);
 	}
 	mesh = {};
 }
 
-void CalicoPainter::_rt_set_target_texture(RID i_rs_texture)
+void CalicoPainter::PainterImpl::set_target_texture(RID i_rs_texture)
 {
-	ERR_FAIL_COND(!is_ready());
-	
-	ERR_FAIL_COND_MSG(has_pending_work(), "pending work on current target texture");
-	
 	RID tmp_target = RID{};
 	if (i_rs_texture.is_valid())
 	{
@@ -374,20 +512,14 @@ void CalicoPainter::_rt_set_target_texture(RID i_rs_texture)
 		return;
 	}
 
-	target_texture = RID{};
-
-	_rt_destroy_fb(FB_STAMP);
-	_rt_destroy_fb(FB_APPLY);
-
-	_rt_destroy_texture(stroke_uv_texture);
-	_rt_destroy_texture(work_texture);
+	destroy_uvspace_gpu_resources();
 	
-	if (!rd->texture_is_valid(tmp_target))
+	if (!ctx.rd->texture_is_valid(tmp_target))
 	{
 		return;
 	}
 	
-	Ref<RDTextureFormat> tex_data = rd->texture_get_format(tmp_target);
+	Ref<RDTextureFormat> tex_data = ctx.rd->texture_get_format(tmp_target);
 	ERR_FAIL_COND(tex_data.is_null());
 	ERR_FAIL_COND_MSG(tex_data->get_depth() != 1, "texture must be a 2D non-array texture");
 	BitField<RenderingDevice::TextureUsageBits> usage = tex_data->get_usage_bits();
@@ -396,46 +528,35 @@ void CalicoPainter::_rt_set_target_texture(RID i_rs_texture)
 	Vector2i size{ (int32_t)tex_data->get_width(), (int32_t)tex_data->get_height() };
 	RenderingDevice::DataFormat fmt = tex_data->get_format();
 
-	const BitField<RenderingDevice::TextureUsageBits> work_usage = RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_FROM_BIT;
+	const BitField<RenderingDevice::TextureUsageBits> work_usage = RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT;
 
 	// FB_APPLY depends on the target texture format
 	AttachmentInfo a_info{ .fmt = fmt, .samples = SAMPLE_COUNT, .usage = work_usage };
-	framebuffers[FB_APPLY].fmt = _rt_create_fb_fmt(&a_info, 1);
+	framebuffers[FB_APPLY].fmt = ctx.framebuffer_fmt_create(&a_info, 1);
 	ERR_FAIL_COND(framebuffers[FB_APPLY].fmt < 0);
 
-	work_texture = _rt_create_texture2d(fmt, size, work_usage);
-	ERR_FAIL_COND_MSG(!rd->texture_is_valid(work_texture), "failed to create work texture");
-	stroke_uv_texture = _rt_create_texture2d(STROKE_FORMAT, size, STROKE_STAMP_USAGE);
-	ERR_FAIL_COND_MSG(!rd->texture_is_valid(stroke_uv_texture), "failed to create stroke uv texture");
+	work_texture = ctx.create_texture2d(fmt, size, work_usage);
+	ERR_FAIL_COND_MSG(!ctx.rd->texture_is_valid(work_texture), "failed to create work texture");
+	stroke_uv_texture = ctx.create_texture2d(STROKE_FORMAT, size, STROKE_STAMP_USAGE);
+	ERR_FAIL_COND_MSG(!ctx.rd->texture_is_valid(stroke_uv_texture), "failed to create stroke uv texture");
 	// stroke uv texture should never fail: we validated the format in _rt_init()
 	uv_space_size = size;
 	target_texture = tmp_target;
 
 	// recreate framebuffers
 	// stamp framebuffer: writes onto the stroke uv texture (does not change with target texture format)
-	framebuffers[FB_STAMP].framebuffer = rd->framebuffer_create({ stroke_uv_texture }, framebuffers[FB_STAMP].fmt);
-	ERR_FAIL_COND(!rd->framebuffer_is_valid(framebuffers[FB_STAMP].framebuffer));
-	framebuffers[FB_APPLY].framebuffer = rd->framebuffer_create({ work_texture }, framebuffers[FB_APPLY].fmt);
-	ERR_FAIL_COND(!rd->framebuffer_is_valid(framebuffers[FB_APPLY].framebuffer));
+	framebuffers[FB_STAMP].framebuffer = ctx.rd->framebuffer_create({ stroke_uv_texture }, framebuffers[FB_STAMP].fmt);
+	ERR_FAIL_COND(!ctx.rd->framebuffer_is_valid(framebuffers[FB_STAMP].framebuffer));
+	framebuffers[FB_APPLY].framebuffer = ctx.rd->framebuffer_create({ work_texture }, framebuffers[FB_APPLY].fmt);
+	ERR_FAIL_COND(!ctx.rd->framebuffer_is_valid(framebuffers[FB_APPLY].framebuffer));
 	
-	{
-		std::scoped_lock lk{ resource_mutex };
-		scene.uv_space_size.x = uv_space_size.x;
-		scene.uv_space_size.y = uv_space_size.y;
-		scene_buf_dirty = true;
-	}
+	scene.uv_space_size.x = uv_space_size.x;
+	scene.uv_space_size.y = uv_space_size.y;
+	scene_buf_dirty = true;
 }
 
-void CalicoPainter::_rt_destroy_texture(RID& src)
-{
-	if (rd->texture_is_valid(src))
-	{
-		rd->free_rid(src);
-	}
-	src = RID{};
-}
 
-RID CalicoPainter::_rt_create_texture2d(RenderingDevice::DataFormat fmt, Vector2i size, BitField<RenderingDevice::TextureUsageBits> usage, bool discardable /*= false*/)
+RID CalicoPainter::PainterImpl::RDContext::create_texture2d(RenderingDevice::DataFormat fmt, Vector2i size, BitField<RenderingDevice::TextureUsageBits> usage, bool discardable /*= false*/)
 {
 	ERR_FAIL_COND_V(size.x <= 0 || size.y <= 0, RID{});
 		
@@ -457,18 +578,15 @@ RID CalicoPainter::_rt_create_texture2d(RenderingDevice::DataFormat fmt, Vector2
 	return rd->texture_create(data, memnew(RDTextureView));
 }
 
-void CalicoPainter::_rt_set_mesh(PackedVector3Array vertices, PackedVector3Array normals, PackedVector2Array uvs, PackedInt32Array indices)
+void CalicoPainter::PainterImpl::set_mesh(PackedVector3Array vertices, PackedVector3Array normals, PackedVector2Array uvs, PackedInt32Array indices)
 {
-	ERR_FAIL_COND(!is_ready());
-
-	_rt_destroy_mesh();
-
 	ERR_FAIL_COND_MSG(vertex_fmt < 0, "vertex format is not valid");
+	destroy_mesh();
 
 	const uint32_t index_count = (uint32_t)indices.size();
-	mesh.index_buffer = rd->index_buffer_create(index_count, RenderingDevice::INDEX_BUFFER_FORMAT_UINT32);
-	rd->buffer_update(mesh.index_buffer, 0, (uint32_t)(index_count * sizeof(int32_t)), indices.to_byte_array());
-	mesh.index_array = rd->index_array_create(mesh.index_buffer, 0, index_count);
+	mesh.index_buffer = ctx.rd->index_buffer_create(index_count, RenderingDevice::INDEX_BUFFER_FORMAT_UINT32);
+	ctx.rd->buffer_update(mesh.index_buffer, 0, (uint32_t)(index_count * sizeof(int32_t)), indices.to_byte_array());
+	mesh.index_array = ctx.rd->index_array_create(mesh.index_buffer, 0, index_count);
 	
 	const uint32_t vert_count = (uint32_t)vertices.size();
 	constexpr uint32_t vec3_size = (uint32_t)sizeof(Vector3);
@@ -476,48 +594,42 @@ void CalicoPainter::_rt_set_mesh(PackedVector3Array vertices, PackedVector3Array
 	const uint32_t vec3_buf_bytes = vert_count * vec3_size;
 	const uint32_t vec2_buf_bytes = vert_count * vec2_size;
 	// vertices
-	RID buf = rd->vertex_buffer_create(vec3_buf_bytes);
-	rd->buffer_update(buf, 0, vec3_buf_bytes, vertices.to_byte_array());
+	RID buf = ctx.rd->vertex_buffer_create(vec3_buf_bytes);
+	ctx.rd->buffer_update(buf, 0, vec3_buf_bytes, vertices.to_byte_array());
 	mesh.vertex_buffers.push_back(buf);
 	// normals
-	buf = rd->vertex_buffer_create(vec3_buf_bytes);
-	rd->buffer_update(buf, 0, vec3_buf_bytes, normals.to_byte_array());
+	buf = ctx.rd->vertex_buffer_create(vec3_buf_bytes);
+	ctx.rd->buffer_update(buf, 0, vec3_buf_bytes, normals.to_byte_array());
 	mesh.vertex_buffers.push_back(buf);
 	// uvs
-	buf = rd->vertex_buffer_create(vec2_buf_bytes);
-	rd->buffer_update(buf, 0, vec2_buf_bytes, uvs.to_byte_array());
+	buf = ctx.rd->vertex_buffer_create(vec2_buf_bytes);
+	ctx.rd->buffer_update(buf, 0, vec2_buf_bytes, uvs.to_byte_array());
 	mesh.vertex_buffers.push_back(buf);
 	
-	mesh.vertex_array = rd->vertex_array_create(vert_count, vertex_fmt, mesh.vertex_buffers);
+	mesh.vertex_array = ctx.rd->vertex_array_create(vert_count, vertex_fmt, mesh.vertex_buffers);
 	mesh.vertex_fmt = vertex_fmt;
 }
 
-void CalicoPainter::_rt_set_workspace_size(Vector2i i_size)
+void CalicoPainter::PainterImpl::set_workspace_size(Vector2i i_size)
 {
-	ERR_FAIL_COND(!is_ready());
-
 	if (i_size == workspace_size)
 	{
 		return;
 	}
 
 	ERR_FAIL_COND(i_size.x <= 0 || i_size.y <= 0);
+
+	destroy_workspace_gpu_resources();
 	
-	ERR_FAIL_COND_MSG(has_pending_work(), "cannot change workspace size while there is still pending work");
-	
-	_rt_destroy_fb(FB_DEPTH);
-	_rt_destroy_texture(depth_texture);
-	_rt_destroy_set(acc_stroke_set);
-	_rt_destroy_texture(stroke_overlay_texture);
 	workspace_size = i_size;
 
-	depth_texture = _rt_create_texture2d(DEPTH_FORMAT, workspace_size, DEPTH_USAGE, false);
-	ERR_FAIL_COND(!rd->texture_is_valid(depth_texture));
-	stroke_overlay_texture = _rt_create_texture2d(STROKE_FORMAT, workspace_size, RenderingDevice::TEXTURE_USAGE_STORAGE_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT);
-	ERR_FAIL_COND(!rd->texture_is_valid(stroke_overlay_texture));
+	depth_texture = ctx.create_texture2d(DEPTH_FORMAT, workspace_size, DEPTH_USAGE, false);
+	ERR_FAIL_COND(!ctx.rd->texture_is_valid(depth_texture));
+	stroke_overlay_texture = ctx.create_texture2d(STROKE_FORMAT, workspace_size, RenderingDevice::TEXTURE_USAGE_STORAGE_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT);
+	ERR_FAIL_COND(!ctx.rd->texture_is_valid(stroke_overlay_texture));
 	// now create FB_DEPTH framebuffer
-	framebuffers[FB_DEPTH].framebuffer = rd->framebuffer_create({ depth_texture }, framebuffers[FB_DEPTH].fmt);
-	ERR_FAIL_COND(!rd->framebuffer_is_valid(framebuffers[FB_DEPTH].framebuffer));
+	framebuffers[FB_DEPTH].framebuffer = ctx.rd->framebuffer_create({ depth_texture }, framebuffers[FB_DEPTH].fmt);
+	ERR_FAIL_COND(!ctx.rd->framebuffer_is_valid(framebuffers[FB_DEPTH].framebuffer));
 	
 	{
 		// create accumulate pass set
@@ -529,25 +641,18 @@ void CalicoPainter::_rt_set_workspace_size(Vector2i i_size)
 		img->set_binding(BIND_ACCUMULATE_STROKE_OVERLAY);
 		img->set_uniform_type(RenderingDevice::UNIFORM_TYPE_IMAGE);
 		img->add_id(stroke_overlay_texture);
-		acc_stroke_set = rd->uniform_set_create({ sb, img }, workspace_accumulate.shader, SET_PASS);
+		acc_stroke_set = ctx.rd->uniform_set_create({ sb, img }, workspace_accumulate.shader, SET_PASS);
 	}
 
-	{
-		std::scoped_lock lk{ resource_mutex };
-		scene.workspace_size.x = workspace_size.x;
-		scene.workspace_size.y = workspace_size.y;
-		scene_buf_dirty = true;
-	}
+	scene.workspace_size.x = workspace_size.x;
+	scene.workspace_size.y = workspace_size.y;
+	scene_buf_dirty = true;
 }
 
 void CalicoPainter::_bind_methods()
 {
-	ClassDB::bind_method(D_METHOD("initialize"), &CalicoPainter::initialize);
 	ClassDB::bind_method(D_METHOD("set_mesh", "i_mesh", "i_surface"), &CalicoPainter::set_mesh, DEFVAL(0));
 	ClassDB::bind_method(D_METHOD("set_target_texture", "i_target_texture"), &CalicoPainter::set_target_texture);
-	ClassDB::bind_method(D_METHOD("is_ready"), &CalicoPainter::is_ready);
-	ClassDB::bind_method(D_METHOD("shutdown"), &CalicoPainter::shutdown);
-	ClassDB::bind_method(D_METHOD("can_delete_safely"), &CalicoPainter::can_delete_safely);
 	ClassDB::bind_method(D_METHOD("set_workspace_size", "i_size"), &CalicoPainter::set_workspace_size);
 	ClassDB::bind_method(D_METHOD("cancel"), &CalicoPainter::cancel);
 	ClassDB::bind_method(D_METHOD("commit"), &CalicoPainter::commit);
@@ -562,17 +667,7 @@ void CalicoPainter::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_stroke_overlay_texture"), &CalicoPainter::get_stroke_overlay_texture);
 }
 
-void CalicoPainter::_rt_destroy_fb(unsigned int fb_id)
-{
-	DEV_ASSERT(fb_id < FB_COUNT);
-	Framebuffer& fb = framebuffers[fb_id];
-	if (rd->framebuffer_is_valid(fb.framebuffer))
-	{
-		rd->free_rid(fb.framebuffer);
-	}
-	fb.framebuffer = RID{}; // do not clear the whole framebuffer as it contains the format
-}
-int64_t CalicoPainter::_rt_create_fb_fmt(const AttachmentInfo* attachments, const std::size_t count)
+int64_t CalicoPainter::PainterImpl::RDContext::framebuffer_fmt_create(const AttachmentInfo * attachments, const std::size_t count)
 {
 	if (!attachments || count == 0)
 	{
@@ -592,7 +687,7 @@ int64_t CalicoPainter::_rt_create_fb_fmt(const AttachmentInfo* attachments, cons
 	return rd->framebuffer_format_create(data);
 }
 
-RenderPipeline CalicoPainter::_rt_render_pipeline_create(const RenderPipelineCreateInfo &info)
+RenderPipeline CalicoPainter::PainterImpl::RDContext::render_pipeline_create(const RenderPipelineCreateInfo &info)
 {
 	ERR_FAIL_COND_V(info.spv.is_null() || !info.spv.is_valid(), RenderPipeline{});
 	RID shader = rd->shader_create_from_spirv(info.spv);
@@ -618,7 +713,7 @@ RenderPipeline CalicoPainter::_rt_render_pipeline_create(const RenderPipelineCre
 	return RenderPipeline{ .pipeline = Pipeline{ .shader = shader, .pipeline = pipeline }, .framebuffer_fmt = info.framebuffer_fmt, .vertex_fmt = info.vertex_fmt };
 }
 
-Pipeline CalicoPainter::_rt_compute_pipeline_create(Ref<RDShaderSPIRV> spv)
+Pipeline CalicoPainter::PainterImpl::RDContext::compute_pipeline_create(Ref<RDShaderSPIRV> spv)
 {
 	ERR_FAIL_COND_V(spv.is_null(), Pipeline{});
 	Pipeline result;
@@ -644,8 +739,6 @@ void CalicoPainter::push_strokes(PackedFloat32Array i_data)
 
 	const std::size_t n = i_data.size() / STROKE_SEGM_FLOATS;
 
-	std::scoped_lock lk{ resource_mutex };
-
 	const std::size_t offset = strokes.size();
 	strokes.reserve(offset + n);
 	const float* ptr = i_data.ptr();
@@ -667,36 +760,48 @@ void CalicoPainter::push_strokes(PackedFloat32Array i_data)
 		strokes.push_back(std::move(segm));
 	}
 
-	pending_work.store(true, std::memory_order_release);
+}
+
+
+void CalicoPainter::PainterImpl::push_strokes(LocalVector<gpu::StrokeSegment>&& i_strokes)
+{
+	strokes.reserve(strokes.size() + i_strokes.size());
+	for (auto it = i_strokes.begin(), end = i_strokes.end(); it != end; ++it)
+	{
+		strokes.push_back(std::move(*it));
+	}
+	i_strokes.reset();
 }
 
 // cancel pending work
 void CalicoPainter::cancel()
 {
-	render_thread_dispatch(&CalicoPainter::_rt_cancel);
+	RENDER_THREAD_DISPATCH([ptr = pimpl]() -> void { ptr->cancel(); });
 }
 
-void CalicoPainter::_rt_cancel()
+void CalicoPainter::PainterImpl::cancel()
 {
-	ERR_FAIL_COND(!is_ready());
-	_rt_clear_pending_work();
+	clear_pending_work();
 }
 
-void CalicoPainter::_rt_clear_pending_work()
+void CalicoPainter::PainterImpl::clear_pending_work()
 {
-	if (rd->texture_is_valid(stroke_overlay_texture))
+	if (ctx.rd->texture_is_valid(stroke_overlay_texture))
 	{
-		Error err = rd->texture_clear(stroke_overlay_texture, Color(0.f, 0.f, 0.f, 1.f), 0, 1, 0, 1);
+		Error err = ctx.rd->texture_clear(stroke_overlay_texture, Color(0.f, 0.f, 0.f, 1.f), 0, 1, 0, 1);
 		ERR_FAIL_COND_MSG(err != OK, "could not clear overlay texture");
 	}
-	pending_work.store(false, std::memory_order_release);
+	strokes.clear();
+	//pending_work.store(false, std::memory_order_release);
 	
 }
 
-bool CalicoPainter::set_camera_data(const Transform3D& i_camera_transform, const Projection& i_projection)
+void CalicoPainter::set_camera_data(const Transform3D& i_camera_transform, const Projection& i_projection)
 {
-	std::scoped_lock lock{ resource_mutex };
-	ERR_FAIL_COND_V(has_pending_work(), false);
+	RENDER_THREAD_DISPATCH([ptr = pimpl, cam = i_camera_transform, proj = i_projection]() -> void { ptr->set_camera_data(cam, proj); });
+}
+void CalicoPainter::PainterImpl::set_camera_data(const Transform3D& i_camera_transform, const Projection& i_projection)
+{
 	// the view transform is the inverse of the camera transform
 	gpu::store_transform(i_camera_transform.affine_inverse(), scene.view.m);
 	Projection p;
@@ -704,104 +809,128 @@ bool CalicoPainter::set_camera_data(const Transform3D& i_camera_transform, const
 	p = p * i_projection;
 	gpu::store_projection(p, scene.projection.m);
 	scene_buf_dirty = true;
-	return true;
 }
-bool CalicoPainter::set_model_matrix(const Transform3D& i_model_transform)
+
+void CalicoPainter::set_model_matrix(const Transform3D& i_model_transform)
 {
-	std::scoped_lock lk{ resource_mutex };
-	ERR_FAIL_COND_V(has_pending_work(), false);
+	RENDER_THREAD_DISPATCH([ptr = pimpl, model = i_model_transform]() -> void { ptr->set_model_matrix(model); });
+}
+void CalicoPainter::PainterImpl::set_model_matrix(const Transform3D & i_model_transform)
+{
+	//ERR_FAIL_COND(has_pending_work());
 	gpu::store_transform(i_model_transform, scene.model.m);
 	scene_buf_dirty = true;
-	return true;
 }
+
+
+void CalicoPainter::PainterImpl::set_brush_data(gpu::Brush i_brush)
+{
+	brush = std::move(i_brush);
+	brush_buf_dirty = true;
+}
+
 
 bool CalicoPainter::set_brush_data(Ref<CalicoBrush> i_brush)
 {
 	ERR_FAIL_COND_V(i_brush.is_null(), false);
-
-	std::scoped_lock lk{ resource_mutex };
-
-	ERR_FAIL_COND_V(has_pending_work(), false);
-	brush = i_brush->data();
-	brush_buf_dirty = true;
+	RENDER_THREAD_DISPATCH([ptr = pimpl, brush = i_brush->data()] () -> void { ptr->set_brush_data(brush); });
 	return true;
 }
 
 void CalicoPainter::flush()
 {
-	render_thread_dispatch(&CalicoPainter::_rt_flush);
+	LocalVector<gpu::StrokeSegment> tmp;
+	tmp.reserve(strokes.size());
+	std::swap(strokes, tmp);
+	RENDER_THREAD_DISPATCH(
+		[ptr = pimpl, strokes = std::move(tmp)]() mutable -> void 
+		{ 
+			ptr->push_strokes(std::move(strokes));
+			ptr->flush(); 
+		}
+	);
 }
 
-RID CalicoPainter::get_depth_texture() const
+Ref<Texture2DRD> CalicoPainter::get_depth_texture() const
 {
-	RenderingServer* rs = RenderingServer::get_singleton();
-	ERR_FAIL_COND_V(!rs || !rs->is_on_render_thread(), RID{});
-	return depth_texture;
+	return depth;
 }
 
-RID CalicoPainter::get_work_texture() const
+Ref<Texture2DRD> CalicoPainter::get_work_texture() const
 {
-	RenderingServer* rs = RenderingServer::get_singleton();
-	ERR_FAIL_COND_V(!rs || !rs->is_on_render_thread(), RID{});
-	return work_texture;
+	return work;
 }
 
-RID CalicoPainter::get_stroke_overlay_texture() const
+Ref<Texture2DRD> CalicoPainter::get_stroke_overlay_texture() const
 {
-	RenderingServer* rs = RenderingServer::get_singleton();
-	ERR_FAIL_COND_V(!rs || !rs->is_on_render_thread(), RID{});
-	return stroke_overlay_texture;
+	return overlay;
 }
 
-void CalicoPainter::_rt_flush()
+void CalicoPainter::PainterImpl::flush()
 {
-	ERR_FAIL_COND(!is_ready());
-	ERR_FAIL_COND(!rd->texture_is_valid(target_texture) || !rd->texture_is_valid(depth_texture));
+	ERR_FAIL_COND(!ctx.rd->texture_is_valid(target_texture) || !ctx.rd->texture_is_valid(depth_texture));
 	
-	
-	// if (!has_pending_work())
-	// {
-	// 	return;
-	// }
-	
-	// update all sets
-	_rt_update_resource_sets();
-	// dispatch relevant work
-	_rt_dispatch_passes();
-}
 
-void CalicoPainter::_rt_update_resource_sets()
-{
-	std::scoped_lock lk{ resource_mutex };
-	copy_buf.clear();
+	bool needs_depth = scene_buf_dirty;
 	if (scene_buf_dirty)
 	{
-		constexpr std::size_t scene_size_bytes = sizeof(gpu::Scene);
-		copy_buf.resize(scene_size_bytes);
-		std::memcpy(copy_buf.ptrw(), &scene, scene_size_bytes);
-		
-		Error err = rd->buffer_update(scene_buffer, 0, scene_size_bytes, copy_buf);
-		ERR_FAIL_COND(err != OK);
-		scene_buf_dirty = false;
-		
-		// no need to recreate the set
+		update_scene_buffer();
 	}
-
 	if (brush_buf_dirty)
 	{
-		constexpr std::size_t brush_size_bytes = sizeof(gpu::Brush);
-		copy_buf.resize(brush_size_bytes);
-		std::memcpy(copy_buf.ptrw(), &brush, brush_size_bytes);
-		Error err = rd->buffer_update(brush_buffer, 0, brush_size_bytes, copy_buf);
-		ERR_FAIL_COND(err != OK);
-		brush_buf_dirty = false;
+		update_brush_buffer();
 	}
 
-	if (std::size_t n = strokes.size(); n > 0)
+	if (needs_depth)
 	{
-		constexpr std::size_t segm_size_bytes = sizeof(gpu::StrokeSegment);
-		constexpr std::size_t max_stroke_batch = GPU_STROKE_BUFFER_SIZE / segm_size_bytes;
-		std::size_t copied = Math::min(max_stroke_batch, n);
+		run_depth_prepass();
+	}
+
+	std::size_t stroke_count = strokes.size();
+	std::size_t retries = 0;
+	constexpr std::size_t max_retries = 16;
+	while (!strokes.is_empty())
+	{
+		if (stroke_count != strokes.size())
+		{
+			stroke_count = strokes.size();
+			retries = 0;
+		}
+		else if (++retries >= max_retries)
+		{
+			ERR_FAIL_MSG("failed to apply strokes");
+		}
+
+		upload_strokes();
+		run_accumulate_pass();
+	}
+}
+
+
+void CalicoPainter::PainterImpl::update_scene_buffer()
+{
+	Error err = buffer_update(scene_buffer, 0, &scene, 1);
+	if (err == OK)
+	{
+		scene_buf_dirty = false;
+	}
+}
+void CalicoPainter::PainterImpl::update_brush_buffer()
+{
+	Error err = buffer_update(brush_buffer, 0, &brush, 1);
+	if (err == OK)
+	{
+		brush_buf_dirty = false;
+	}
+}
+		
+void CalicoPainter::PainterImpl::upload_strokes()
+{
+	if (uint32_t n = strokes.size(); n > 0)
+	{
+		uint32_t segm_size_bytes = (uint32_t)sizeof(gpu::StrokeSegment);
+		uint32_t max_stroke_batch = GPU_STROKE_BUFFER_SIZE / segm_size_bytes;
+		uint32_t copied = Math::min(max_stroke_batch, n);
 
 		// top left (tl) and bottom right (br)
 		Vector2 tl{ strokes[0].a.pos.x, strokes[0].a.pos.y };
@@ -828,10 +957,7 @@ void CalicoPainter::_rt_update_resource_sets()
 		stroke_batch.bb_max.y = int32_t(Math::ceil(br.y));
 
 		// copy strokes
-		std::size_t bytes = copied * segm_size_bytes;
-		copy_buf.resize(bytes);
-		std::memcpy(copy_buf.ptrw(), strokes.ptr(), bytes);
-		Error err = rd->buffer_update(stroke_buffer, 0, bytes, copy_buf);
+		Error err = buffer_update(stroke_buffer, 0, strokes.ptr(), copied * segm_size_bytes);
 		ERR_FAIL_COND(err != OK);
 				
 		// clear memory
@@ -858,22 +984,22 @@ void CalicoPainter::_rt_update_resource_sets()
 		stroke_batch.stroke_count = 0;
 	}
 
-	copy_buf.clear();
 }
 
-void CalicoPainter::_rt_dispatch_passes()
+void CalicoPainter::PainterImpl::run_depth_prepass()
 {
-	{
-		// depth prepass
-		int64_t list = rd->draw_list_begin(framebuffers[FB_DEPTH].framebuffer, RenderingDevice::DRAW_CLEAR_DEPTH, {}, 0.f); // reverse-z
-		rd->draw_list_bind_render_pipeline(list, depth_prepass.pipeline.pipeline);
-		rd->draw_list_bind_vertex_array(list, mesh.vertex_array);
-		rd->draw_list_bind_index_array(list, mesh.index_array);
-		rd->draw_list_bind_uniform_set(list, scene_set, SET_WORLD);
-		rd->draw_list_draw(list, true, 1);
-		rd->draw_list_end();
-	}
+	// depth prepass
+	int64_t list = ctx.rd->draw_list_begin(framebuffers[FB_DEPTH].framebuffer, RenderingDevice::DRAW_CLEAR_DEPTH, {}, 0.f); // reverse-z
+	ctx.rd->draw_list_bind_render_pipeline(list, depth_prepass.pipeline.pipeline);
+	ctx.rd->draw_list_bind_vertex_array(list, mesh.vertex_array);
+	ctx.rd->draw_list_bind_index_array(list, mesh.index_array);
+	ctx.rd->draw_list_bind_uniform_set(list, scene_set, SET_WORLD);
+	ctx.rd->draw_list_draw(list, true, 1);
+	ctx.rd->draw_list_end();
+}
 
+void CalicoPainter::PainterImpl::run_accumulate_pass()
+{
 	// update overlay
 	if (stroke_batch.stroke_count > 0)
 	{
@@ -884,43 +1010,38 @@ void CalicoPainter::_rt_dispatch_passes()
 		uint32_t size_x = Math::division_round_up((uint32_t)dx, ACCUMULATE_WORKGROUP_DIM_X);
 		uint32_t size_y = Math::division_round_up((uint32_t)dy, ACCUMULATE_WORKGROUP_DIM_Y);
 		
-		int64_t list = rd->compute_list_begin();
-		rd->compute_list_bind_compute_pipeline(list, workspace_accumulate.pipeline);
-		rd->compute_list_bind_uniform_set(list, brush_set, SET_BRUSH);
-		rd->compute_list_bind_uniform_set(list, acc_stroke_set, SET_PASS);
+		int64_t list = ctx.rd->compute_list_begin();
+		ctx.rd->compute_list_bind_compute_pipeline(list, workspace_accumulate.pipeline);
+		ctx.rd->compute_list_bind_uniform_set(list, brush_set, SET_BRUSH);
+		ctx.rd->compute_list_bind_uniform_set(list, acc_stroke_set, SET_PASS);
 		std::size_t pc_bytes = sizeof(gpu::StrokeBatchInfo);
 		copy_buf.resize(pc_bytes);
 		std::memcpy(copy_buf.ptrw(), &stroke_batch, pc_bytes);
 
-		rd->compute_list_set_push_constant(list, copy_buf, pc_bytes);
-		rd->compute_list_dispatch(list, size_x, size_y, 1);
-		rd->compute_list_end();
+		ctx.rd->compute_list_set_push_constant(list, copy_buf, pc_bytes);
+		ctx.rd->compute_list_dispatch(list, size_x, size_y, 1);
+		ctx.rd->compute_list_end();
 	}
 }
 
 void CalicoPainter::commit()
 {
-	render_thread_dispatch(&CalicoPainter::_rt_commit);
+	RENDER_THREAD_DISPATCH([ptr = pimpl] () -> void { ptr->commit(); });
 }
 
-void CalicoPainter::_rt_commit()
+void CalicoPainter::PainterImpl::commit()
 {
-	if (!has_pending_work())
-	{
-		return;
-	}
-	_rt_flush();
+	flush();
 	
-	ERR_FAIL_COND(!rd->texture_is_valid(target_texture) || !rd->texture_is_valid(work_texture));
+	ERR_FAIL_COND(!ctx.rd->texture_is_valid(target_texture) || !ctx.rd->texture_is_valid(work_texture));
 	
-	Vector3 to_pos{ float(uv_space_size.x), float(uv_space_size.y), 0.f };
-	Vector3 size{ to_pos.x , to_pos.y, 1.f }; // from_pos is 0 on all axes. size.z is 1 since this is a 2D texture
-	Error err = rd->texture_copy(work_texture, target_texture, Vector3{ 0.f, 0.f, 0.f }, to_pos, size, 0, 0, 0, 0);
+	Vector3 size{ float(uv_space_size.x), float(uv_space_size.y), 1.f }; // size.z is 1 since this is a 2D texture
+	// from_pos and to_pos: starting position on from/to texture, both must be Vector3{ 0, 0, 0 } in this case
+	Error err = ctx.rd->texture_copy(work_texture, target_texture, Vector3{ 0.f, 0.f, 0.f }, Vector3{ 0.f, 0.f, 0.f}, size, 0, 0, 0, 0);
+	// TODO: handle mipmaps?
 	ERR_FAIL_COND(err != OK);
 	
-	_rt_clear_pending_work();
+	clear_pending_work();
 }
-
-
 
 }

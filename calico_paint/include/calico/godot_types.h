@@ -15,6 +15,7 @@ class Object;
 class RefCounted;
 class ArrayMesh;
 class Texture2D;
+class Texture2DRD;
 class String;
 class ObjectID;
 class Variant;
@@ -40,6 +41,7 @@ using godot::Object;
 using godot::RefCounted;
 using godot::ArrayMesh;
 using godot::Texture2D;
+using godot::Texture2DRD;
 template <typename T>
 using Ref = godot::Ref<T>;
 template <typename T>

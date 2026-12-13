@@ -12,8 +12,8 @@ CalicoBrush::CalicoBrush()
 
 CalicoBrush::~CalicoBrush()
 {
-}
 
+}
 void CalicoBrush::set_radius(float i_radius)
 {
 	brush.radius = Math::max(0.f, i_radius);
