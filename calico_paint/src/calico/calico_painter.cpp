@@ -868,7 +868,7 @@ Ref<Texture2DRD> CalicoPainter::get_stroke_overlay_texture() const
 
 void CalicoPainter::PainterImpl::flush()
 {
-	ERR_FAIL_COND(!ctx.rd->texture_is_valid(target_texture) || !ctx.rd->texture_is_valid(depth_texture));
+	ERR_FAIL_COND(!ctx.rd->texture_is_valid(target_texture) || !ctx.rd->texture_is_valid(depth_texture) || !mesh.is_valid());
 	
 
 	bool needs_depth = scene_buf_dirty;
