@@ -56,6 +56,7 @@ struct RenderPipelineCreateInfo
 	RenderingDevice::RenderPrimitive primitive_type;
 	bool depth_test;
 	bool depth_write;
+	uint16_t color_attachment_count;
 };
 
 }

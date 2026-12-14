@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://ckx73wrashtvk"
+path="res://.godot/imported/stamp_uv.glsl-0b19f02cdbd2f95ef7485f589188d5ef.res"
+
+[deps]
+
+source_file="res://addons/calico_paint/shaders/rd/stamp_uv.glsl"
+dest_files=["res://.godot/imported/stamp_uv.glsl-0b19f02cdbd2f95ef7485f589188d5ef.res"]
+
+[params]
+
