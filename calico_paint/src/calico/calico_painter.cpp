@@ -150,7 +150,7 @@ private:
 		}
 		RID create_texture2d(RenderingDevice::DataFormat fmt, Vector2i size, BitField<RenderingDevice::TextureUsageBits> usage, bool discardable = false);
 		int64_t framebuffer_fmt_create(const AttachmentInfo* attachments, const std::size_t count);
-		RenderPipeline render_pipeline_create(const RenderPipelineCreateInfo& info);
+		Pipeline render_pipeline_create(const RenderPipelineCreateInfo& info);
 		Pipeline compute_pipeline_create(Ref<RDShaderSPIRV> spv);
 		void pipeline_destroy(Pipeline& pipeline)
 		{
@@ -204,9 +204,9 @@ private:
 	RID stamp_uv_set = RID{};
 
 	// pipelines
-	RenderPipeline depth_prepass = {};
+	Pipeline depth_prepass = {};
 	Pipeline workspace_accumulate = {};
-	RenderPipeline stamp_uv_pipeline = {};
+	Pipeline stamp_uv_pipeline = {};
 	// scratch
 	PackedByteArray copy_buf = {};
 
@@ -363,7 +363,7 @@ void CalicoPainter::PainterImpl::initialize()
 		lin_sampler_uniform->set_uniform_type(RenderingDevice::UNIFORM_TYPE_SAMPLER);
 		lin_sampler_uniform->add_id(lin_sampler);
 		
-		scene_set = ctx.rd->uniform_set_create({ sb_uniform, lin_sampler_uniform }, depth_prepass.pipeline.shader, SET_WORLD);
+		scene_set = ctx.rd->uniform_set_create({ sb_uniform, lin_sampler_uniform }, depth_prepass.shader, SET_WORLD);
 		ERR_FAIL_COND(!ctx.rd->uniform_set_is_valid(scene_set));
 		
 
@@ -424,9 +424,9 @@ void CalicoPainter::PainterImpl::destroy_persistent_gpu_resources()
 	ctx.buffer_destroy(stroke_buffer);
 
 	// destroy (persistent) pipelines that do not depend on special framebuffers
-	ctx.pipeline_destroy(depth_prepass.pipeline);
+	ctx.pipeline_destroy(depth_prepass);
 	ctx.pipeline_destroy(workspace_accumulate);
-	ctx.pipeline_destroy(stamp_uv_pipeline.pipeline);
+	ctx.pipeline_destroy(stamp_uv_pipeline);
 	ctx = {};
 }
 
@@ -676,7 +676,7 @@ void CalicoPainter::PainterImpl::set_workspace_size(Vector2i i_size)
 		stroke_overlay_u->set_binding(BIND_STAMP_STROKE_OVERLAY);
 		stroke_overlay_u->set_uniform_type(RenderingDevice::UNIFORM_TYPE_TEXTURE);
 		stroke_overlay_u->add_id(stroke_overlay_texture);
-		stamp_uv_set = ctx.rd->uniform_set_create({ depth_u, stroke_overlay_u }, stamp_uv_pipeline.pipeline.shader, SET_PASS);
+		stamp_uv_set = ctx.rd->uniform_set_create({ depth_u, stroke_overlay_u }, stamp_uv_pipeline.shader, SET_PASS);
 	}
 
 	scene.workspace_size.x = workspace_size.x;
@@ -722,12 +722,12 @@ int64_t CalicoPainter::PainterImpl::RDContext::framebuffer_fmt_create(const Atta
 	return rd->framebuffer_format_create(data);
 }
 
-RenderPipeline CalicoPainter::PainterImpl::RDContext::render_pipeline_create(const RenderPipelineCreateInfo &info)
+Pipeline CalicoPainter::PainterImpl::RDContext::render_pipeline_create(const RenderPipelineCreateInfo &info)
 {
-	ERR_FAIL_COND_V(info.spv.is_null() || !info.spv.is_valid(), RenderPipeline{});
+	ERR_FAIL_COND_V(info.spv.is_null() || !info.spv.is_valid(), Pipeline{});
 	RID shader = rd->shader_create_from_spirv(info.spv);
-	ERR_FAIL_COND_V(!shader.is_valid(), RenderPipeline{});
-	ERR_FAIL_COND_V_MSG(info.depth_write && !info.depth_test, RenderPipeline{}, "depth write only works when depth test is also true");
+	ERR_FAIL_COND_V(!shader.is_valid(), Pipeline{});
+	ERR_FAIL_COND_V_MSG(info.depth_write && !info.depth_test, Pipeline{}, "depth write only works when depth test is also true");
 	Ref<RDPipelineMultisampleState> ms_state = memnew(RDPipelineMultisampleState);
 	ms_state->set_sample_count(info.samples);
 	Ref<RDPipelineRasterizationState> raster_state = memnew(RDPipelineRasterizationState);
@@ -753,9 +753,9 @@ RenderPipeline CalicoPainter::PainterImpl::RDContext::render_pipeline_create(con
 	if (!pipeline.is_valid())
 	{
 		rd->free_rid(shader);
-		ERR_FAIL_V_MSG(RenderPipeline{}, "failed to create render pipeline");
+		ERR_FAIL_V_MSG(Pipeline{}, "failed to create render pipeline");
 	}
-	return RenderPipeline{ .pipeline = Pipeline{ .shader = shader, .pipeline = pipeline }, .framebuffer_fmt = info.framebuffer_fmt, .vertex_fmt = info.vertex_fmt };
+	return Pipeline{ .shader = shader, .pipeline = pipeline };
 }
 
 Pipeline CalicoPainter::PainterImpl::RDContext::compute_pipeline_create(Ref<RDShaderSPIRV> spv)
@@ -1041,7 +1041,7 @@ void CalicoPainter::PainterImpl::run_depth_prepass()
 {
 	// depth prepass
 	int64_t list = ctx.rd->draw_list_begin(framebuffers[FB_DEPTH].framebuffer, RenderingDevice::DRAW_CLEAR_DEPTH, {}, 0.f); // reverse-z
-	ctx.rd->draw_list_bind_render_pipeline(list, depth_prepass.pipeline.pipeline);
+	ctx.rd->draw_list_bind_render_pipeline(list, depth_prepass.pipeline);
 	ctx.rd->draw_list_bind_uniform_set(list, scene_set, SET_WORLD);
 	ctx.rd->draw_list_bind_vertex_array(list, mesh.vertex_array);
 	ctx.rd->draw_list_bind_index_array(list, mesh.index_array);
@@ -1080,7 +1080,7 @@ void CalicoPainter::PainterImpl::run_stamp_uv_pass()
 	// TODO: apparently, sets must be per pipeline
 	// stamp uv pass. Maybe refactor the draw list into a struct/class in order to simplify usage? e.g. RAII pattern, avoid duplicated gpu mesh binding
 	//int64_t list = ctx.rd->draw_list_begin(framebuffers[FB_STAMP].framebuffer, RenderingDevice::DRAW_CLEAR_ALL, { Color{ 0.f, 0.f, 0.f, 0.f } });
-	//ctx.rd->draw_list_bind_render_pipeline(list, stamp_uv_pipeline.pipeline.pipeline);
+	//ctx.rd->draw_list_bind_render_pipeline(list, stamp_uv_pipeline.pipeline);
 	//ctx.rd->draw_list_bind_uniform_set(list, scene_set, SET_WORLD);
 	//ctx.rd->draw_list_bind_uniform_set(list, stamp_uv_set, SET_PASS);
 	//ctx.rd->draw_list_bind_vertex_array(list, mesh.vertex_array);

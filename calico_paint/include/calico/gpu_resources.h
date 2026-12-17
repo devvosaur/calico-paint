@@ -25,16 +25,6 @@ struct Pipeline
 	bool is_valid() const { return shader.is_valid() && pipeline.is_valid(); }
 };
 
-struct RenderPipeline
-{
-	Pipeline pipeline;
-	int64_t framebuffer_fmt;
-	int64_t vertex_fmt;
-
-	bool is_valid() const { return pipeline.is_valid(); }
-};
-
-
 struct GpuMesh
 {
 	TypedArray<RID> vertex_buffers;
