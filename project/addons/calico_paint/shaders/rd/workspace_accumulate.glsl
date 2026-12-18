@@ -6,17 +6,17 @@
 layout(local_size_x=ACCUMULATE_WORKGROUP_DIM_X, local_size_y=ACCUMULATE_WORKGROUP_DIM_Y, local_size_z=1) in;
 
 
-layout(set=SET_BRUSH, binding=BIND_BRUSH_DATA, std430) readonly buffer BrushBuffer
+layout(set=SET_ID, binding=BIND_BRUSH_DATA, std430) readonly buffer BrushBuffer
 {
     Brush brush;
 };
 
-layout(set=SET_PASS, binding=BIND_ACCUMULATE_STROKE_SEGMENTS, std430) readonly buffer StrokeBuffer
+layout(set=SET_ID, binding=BIND_STROKE_SEGMENTS, std430) readonly buffer StrokeBuffer
 {
     StrokeSegment segments[];
 };
 
-layout(set=SET_PASS, binding=BIND_ACCUMULATE_STROKE_OVERLAY, STROKE_FMT) uniform image2D stroke_overlay;
+layout(set=SET_ID, binding=BIND_STROKE_OVERLAY_IMG, STROKE_FMT) uniform image2D stroke_overlay;
 
 layout(push_constant, std430) uniform PushConstants
 {

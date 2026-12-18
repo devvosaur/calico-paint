@@ -10,32 +10,24 @@
 #define VERT_ATTR_UV            2U
 
 // sets
-#define SET_WORLD   0
-#define SET_BRUSH   1
-#define SET_PASS    2
+#define SET_ID		0
 
 // binding points
 
-// world
-#define BIND_WORLD_SCENE            0
-#define BIND_WORLD_LIN_SAMPLER      1
+#define BIND_SCENE						0
+#define BIND_LIN_SAMPLER				1
+#define BIND_BRUSH_DATA					2
+#define BIND_STROKE_SEGMENTS			3
+#define BIND_STROKE_OVERLAY_IMG			4
+#define BIND_DEPTH_TEX					5
+#define BIND_STROKE_OVERLAY_TEX			6
 
-// brush
-#define BIND_BRUSH_DATA             0
-
-// passes
-
-// accumulate (compute)
-#define BIND_ACCUMULATE_STROKE_SEGMENTS     0
-#define BIND_ACCUMULATE_STROKE_OVERLAY      1
 
 #define ACCUMULATE_WORKGROUP_SIDE		8U
 #define ACCUMULATE_WORKGROUP_DIM_X		ACCUMULATE_WORKGROUP_SIDE
 #define ACCUMULATE_WORKGROUP_DIM_Y		ACCUMULATE_WORKGROUP_SIDE
 
-// stamp uv
-#define BIND_STAMP_DEPTH				0
-#define BIND_STAMP_STROKE_OVERLAY		1
+
 
 
 #endif // CALICO_SHADER_DATA_MODEL

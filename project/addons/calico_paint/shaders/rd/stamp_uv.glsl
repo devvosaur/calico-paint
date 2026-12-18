@@ -3,11 +3,10 @@
 #include "res://addons/calico_paint/shaders/rd/shader_data_model"
 #include "res://addons/calico_paint/shaders/rd/shader_structs"
 
-layout(set=SET_WORLD, binding=BIND_WORLD_SCENE, std430) readonly buffer SceneBuffer
+layout(set=SET_ID, binding=BIND_SCENE, std430) readonly buffer SceneBuffer
 {
     Scene scene;
 };
-layout(set=SET_WORLD, binding=BIND_WORLD_LIN_SAMPLER) uniform sampler lin_sampler;
 
 
 layout(location=VERT_ATTR_POSITION) in vec3 position;
@@ -37,10 +36,10 @@ void main()
 #include "res://addons/calico_paint/shaders/rd/shader_data_model"
 #include "res://addons/calico_paint/shaders/rd/shader_structs"
 
-layout(set=SET_WORLD, binding=BIND_WORLD_LIN_SAMPLER) uniform sampler lin_sampler;
+layout(set=SET_ID, binding=BIND_LIN_SAMPLER) uniform sampler lin_sampler;
 
-layout(set=SET_PASS, binding=BIND_STAMP_DEPTH) uniform texture2D depth_texture;
-layout(set=SET_PASS, binding=BIND_STAMP_STROKE_OVERLAY) uniform texture2D stroke_overlay;
+layout(set=SET_ID, binding=BIND_DEPTH_TEX) uniform texture2D depth_texture;
+layout(set=SET_ID, binding=BIND_STROKE_OVERLAY_TEX) uniform texture2D stroke_overlay;
 
 layout(location=0) in vec4 clip_coords; // coords in clip space
 layout(location=1) in vec3 view_pos; // vertex position in view space
