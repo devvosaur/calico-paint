@@ -15,6 +15,7 @@ public:
 	~CalicoBrush();
 	void set_radius(float i_radius);
 	void set_opacity(float i_opacity);
+	void set_modulate_color(godot::Color i_modulate_color);
 	gpu::Brush data() const { return brush; }
 private:
 	static void _bind_methods();

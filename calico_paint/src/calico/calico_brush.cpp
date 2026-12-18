@@ -6,7 +6,7 @@ using namespace godot;
 namespace calico
 {
 CalicoBrush::CalicoBrush()
-	: brush{ .radius = 1.f, .opacity = 1.f  }
+	: brush{ .radius = 1.f, .opacity = 1.f, .modulate_color = {.x = 1.f, .y = 1.f, .z = 1.f, .w = 1.f} }
 {
 }
 
@@ -21,6 +21,14 @@ void CalicoBrush::set_radius(float i_radius)
 void CalicoBrush::set_opacity(float i_opacity)
 {
 	brush.opacity = Math::clamp(i_opacity, 0.f, 1.f);
+}
+
+void CalicoBrush::set_modulate_color(godot::Color i_modulate_color)
+{
+	brush.modulate_color.x = i_modulate_color.r;
+	brush.modulate_color.y = i_modulate_color.g;
+	brush.modulate_color.z = i_modulate_color.b;
+	brush.modulate_color.w = i_modulate_color.a;
 }
 
 

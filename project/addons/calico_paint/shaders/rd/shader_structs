@@ -37,7 +37,8 @@ struct Brush
     float radius;
     float opacity;
     // uint mode;
+    float _pad[2];
+    vec4 modulate_color;
 };
-
 
 #endif // CALICO_SHADER_STRUCTS
