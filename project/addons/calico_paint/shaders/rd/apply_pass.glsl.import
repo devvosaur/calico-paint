@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://bvlkmls2un4sj"
+path="res://.godot/imported/apply_pass.glsl-3bd4044aaf1f4241ebcb5f5365b24357.res"
+
+[deps]
+
+source_file="res://addons/calico_paint/shaders/rd/apply_pass.glsl"
+dest_files=["res://.godot/imported/apply_pass.glsl-3bd4044aaf1f4241ebcb5f5365b24357.res"]
+
+[params]
+

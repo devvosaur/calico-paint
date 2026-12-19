@@ -101,10 +101,12 @@ private:
 	void run_depth_prepass();
 	void run_accumulate_pass();
 	void run_stamp_uv_pass();
+	void run_apply_pass();
 
 	void destroy_workspace_gpu_resources();
 	void destroy_persistent_gpu_resources();
-	void destroy_uvspace_gpu_resources();
+	// keep_pso = true is needed when recreating the resources but the target format does not change: skip an avoidable pipeline recompilation
+	void destroy_uvspace_gpu_resources(bool keep_pso = false);
 
 	// handle set creation
 	static Ref<RDUniform> as_uniform(RID* rids, uint32_t count, RenderingDevice::UniformType type, uint32_t binding);
@@ -116,6 +118,34 @@ private:
 	void create_depth_prepass_set();
 	void create_workspace_accumulate_pass_set();
 	void create_stamp_uv_pass_set();
+	void create_apply_pass_set();
+
+	// the painter passes all contain a single pipeline, so put all config here
+	struct DrawPassParams
+	{
+		RID framebuffer = RID();
+		BitField<RenderingDevice::DrawFlags> flags = 0;
+		float depth_clear_color = 0.f; // reverse-z
+		PackedColorArray clear_colors = {};
+
+		PackedByteArray push_constants = {};
+		const GpuMesh* mesh = nullptr; // if nullptr, draw a fullscreen quad. Otherwise, draw the mesh
+	};
+
+	struct ComputePassParams
+	{
+		PackedByteArray push_constants = {};
+		uint32_t group_size_x = 1;
+		uint32_t group_size_y = 1;
+		uint32_t group_size_z = 1;
+	};
+
+	struct Pass
+	{
+		Pipeline pso;
+		RID uset;
+		String name; // for debug
+	};
 
 	struct RDContext
 	{
@@ -159,6 +189,8 @@ private:
 			}
 			res = RID{};
 		}
+		// create the uniform set and set it into the o_set variable. If o_set stores a valid set, destroy it
+		bool uniform_set_create(TypedArray<Ref<RDUniform>> uniforms, RID shader, uint32_t set_idx, RID& o_set, const String* res_name=nullptr);
 		RID create_texture2d(RenderingDevice::DataFormat fmt, Vector2i size, BitField<RenderingDevice::TextureUsageBits> usage, bool discardable = false);
 		int64_t framebuffer_fmt_create(const AttachmentInfo* attachments, const std::size_t count);
 		Pipeline render_pipeline_create(const RenderPipelineCreateInfo& info);
@@ -168,14 +200,10 @@ private:
 			free_rid(pipeline.pipeline);
 			free_rid(pipeline.shader);
 		}
+		void draw_pass(Pass& pass, const DrawPassParams& draw_params);
+		void compute_pass(Pass& pass, const ComputePassParams& compute_params);
 	};
 
-
-	struct Pass
-	{
-		Pipeline pso;
-		RID uset;
-	};
 
 	enum FramebufferID : unsigned int
 	{
@@ -222,10 +250,13 @@ private:
 		PASS_DEPTH_PREPASS,
 		PASS_WORKSPACE_ACCUMULATE,
 		PASS_STAMP_UV,
+		PASS_APPLY,
 		PASS_COUNT
 	};
 	// passes. For the painter, each pass is one pipeline/draw call
 	Pass passes[PASS_COUNT] = {};
+
+	Ref<RDShaderSPIRV> apply_pass_spv = nullptr;
 	// scratch
 	PackedByteArray copy_buf = {};
 
@@ -322,6 +353,7 @@ void CalicoPainter::PainterImpl::initialize()
 	{
 		// load depth
 		Pass& depth_prepass = passes[PASS_DEPTH_PREPASS];
+		depth_prepass.name = "DEPTH PREPASS";
 		Ref<RDShaderFile> sh_file = loader->load(gpu::get_shader_path("workspace_depth"));
 		ERR_FAIL_COND(sh_file.is_null());
 		depth_prepass.pso = ctx.render_pipeline_create(RenderPipelineCreateInfo{
@@ -341,6 +373,7 @@ void CalicoPainter::PainterImpl::initialize()
 	{
 		// load workspace_accumulate
 		Pass& workspace_accumulate_pass = passes[PASS_WORKSPACE_ACCUMULATE];
+		workspace_accumulate_pass.name = "WORKSPACE ACCUMULATE PASS";
 		Ref<RDShaderFile> sh_file = loader->load(gpu::get_shader_path("workspace_accumulate"));
 		ERR_FAIL_COND(sh_file.is_null());
 		workspace_accumulate_pass.pso = ctx.compute_pipeline_create(sh_file->get_spirv());
@@ -350,6 +383,7 @@ void CalicoPainter::PainterImpl::initialize()
 	{
 		// load stamp_uv
 		Pass& stamp_uv_pass = passes[PASS_STAMP_UV];
+		stamp_uv_pass.name = "STAMP UV PASS";
 		Ref<RDShaderFile> sh_file = loader->load(gpu::get_shader_path("stamp_uv"));
 		ERR_FAIL_COND(sh_file.is_null());
 		stamp_uv_pass.pso = ctx.render_pipeline_create(RenderPipelineCreateInfo{
@@ -364,6 +398,17 @@ void CalicoPainter::PainterImpl::initialize()
 			.color_attachment_count = 1
 		});
 		ERR_FAIL_COND(!stamp_uv_pass.pso.is_valid());
+	}
+
+	{
+		// apply pipeline
+		Pass& apply_pass = passes[PASS_APPLY];
+		apply_pass.name = "APPLY PASS";
+		// cannot load the apply pass. Store its spirv
+		Ref<RDShaderFile> sh_file = loader->load(gpu::get_shader_path("apply_pass"));
+		ERR_FAIL_COND(sh_file.is_null());
+		apply_pass_spv = sh_file->get_spirv();
+		ERR_FAIL_COND(apply_pass_spv.is_null());
 	}
 	
 	{
@@ -406,8 +451,15 @@ void CalicoPainter::PainterImpl::destroy_workspace_gpu_resources()
 	workspace_size = Vector2i{ 0, 0 };
 }
 
-void CalicoPainter::PainterImpl::destroy_uvspace_gpu_resources()
+void CalicoPainter::PainterImpl::destroy_uvspace_gpu_resources(bool keep_pso /*= false*/)
 {
+	ctx.uniform_set_destroy(passes[PASS_APPLY].uset);
+	if (!keep_pso)
+	{
+		// PASS_APPLY pipeline depends on FB_APPLY format. Destroy it
+		ctx.pipeline_destroy(passes[PASS_APPLY].pso);
+	}
+
 	ctx.framebuffer_destroy(framebuffers[FB_APPLY].framebuffer);
 	ctx.framebuffer_destroy(framebuffers[FB_STAMP].framebuffer);
 	ctx.texture_destroy(work_texture);
@@ -432,26 +484,25 @@ Ref<RDUniform> CalicoPainter::PainterImpl::as_uniform(RID* rids, uint32_t count,
 
 void CalicoPainter::PainterImpl::create_depth_prepass_set()
 {
+	static const String uset_name{ "depth_prepass_uset" };
 	Pass& depth_prepass = passes[PASS_DEPTH_PREPASS];
-	ctx.uniform_set_destroy(depth_prepass.uset);
-	depth_prepass.uset = ctx.rd->uniform_set_create({ u_ssbo(scene_buffer, BIND_SCENE), u_sampler(lin_sampler, BIND_LIN_SAMPLER) }, depth_prepass.pso.shader, SET_ID);
-	ERR_FAIL_COND(!ctx.rd->uniform_set_is_valid(depth_prepass.uset));
+	ctx.uniform_set_create({ u_ssbo(scene_buffer, BIND_SCENE) }, depth_prepass.pso.shader, SET_ID, depth_prepass.uset, &uset_name);
 }
 
 void CalicoPainter::PainterImpl::create_workspace_accumulate_pass_set()
 {
+	static const String uset_name{ "workspace_accumulate_pass_uset" };
 	ERR_FAIL_COND(!stroke_overlay_texture.is_valid());
 	Pass& workspace_accumulate_pass = passes[PASS_WORKSPACE_ACCUMULATE];
-	ctx.uniform_set_destroy(workspace_accumulate_pass.uset);
-	workspace_accumulate_pass.uset = ctx.rd->uniform_set_create(
+	ctx.uniform_set_create(
 		{ 
 			u_ssbo(brush_buffer, BIND_BRUSH_DATA), 
 			u_ssbo(stroke_buffer, BIND_STROKE_SEGMENTS), 
 			u_image(stroke_overlay_texture, BIND_STROKE_OVERLAY_IMG)
 		}, 
-		workspace_accumulate_pass.pso.shader, SET_ID
+		workspace_accumulate_pass.pso.shader, SET_ID, workspace_accumulate_pass.uset, &uset_name
 	);
-	ERR_FAIL_COND(!ctx.rd->uniform_set_is_valid(workspace_accumulate_pass.uset));
+	
 }
 
 void CalicoPainter::PainterImpl::create_stamp_uv_pass_set()
@@ -459,16 +510,30 @@ void CalicoPainter::PainterImpl::create_stamp_uv_pass_set()
 	// create stamp uv set
 	ERR_FAIL_COND(!depth_texture.is_valid() || !stroke_overlay_texture.is_valid());
 	Pass& stamp_uv_pass = passes[PASS_STAMP_UV];
-	stamp_uv_pass.uset = ctx.rd->uniform_set_create(
+	ctx.uniform_set_create(
 		{ 
 			u_ssbo(scene_buffer, BIND_SCENE),
 			u_sampler(lin_sampler, BIND_LIN_SAMPLER),
 			u_texture(depth_texture, BIND_DEPTH_TEX),
 			u_texture(stroke_overlay_texture, BIND_STROKE_OVERLAY_TEX)
 		}
-		, stamp_uv_pass.pso.shader, SET_ID
+		, stamp_uv_pass.pso.shader, SET_ID, stamp_uv_pass.uset
 	);
-	ERR_FAIL_COND(!ctx.rd->uniform_set_is_valid(stamp_uv_pass.uset));
+}
+
+void CalicoPainter::PainterImpl::create_apply_pass_set()
+{
+	ERR_FAIL_COND(!depth_texture.is_valid() || !stroke_overlay_texture.is_valid());
+	Pass& pass = passes[PASS_APPLY];
+	ctx.uniform_set_create(
+		{
+			u_sampler(lin_sampler, BIND_LIN_SAMPLER),
+			u_ssbo(brush_buffer, BIND_BRUSH_DATA),
+			u_texture(target_texture, BIND_SRC_TEX),
+			u_texture(stroke_uv_texture, BIND_STAMP_UV_TEX)
+		}
+		, pass.pso.shader, SET_ID, pass.uset
+	);
 }
 
 void CalicoPainter::PainterImpl::destroy_persistent_gpu_resources()
@@ -588,27 +653,36 @@ void CalicoPainter::PainterImpl::set_target_texture(RID i_rs_texture)
 		tmp_target = rs->texture_get_rd_texture(i_rs_texture);
 	}
 
+	RenderingDevice::DataFormat prev_fmt = RenderingDevice::DATA_FORMAT_MAX;
+	if (ctx.rd->texture_is_valid(target_texture))
+	{
+		Ref<RDTextureFormat> tf = ctx.rd->texture_get_format(tmp_target);
+		prev_fmt = tf->get_format();
+	}
+
 	if (tmp_target == target_texture)
 	{
 		// same texture. Do nothing
 		return;
 	}
-
-	destroy_uvspace_gpu_resources();
 	
 	if (!ctx.rd->texture_is_valid(tmp_target))
 	{
+		destroy_uvspace_gpu_resources();
 		return;
 	}
-	
+
+		
 	Ref<RDTextureFormat> tex_data = ctx.rd->texture_get_format(tmp_target);
-	ERR_FAIL_COND(tex_data.is_null());
+	RenderingDevice::DataFormat fmt = tex_data->get_format();
+	bool keep_pso = prev_fmt == fmt;
+	destroy_uvspace_gpu_resources(keep_pso);
 	ERR_FAIL_COND_MSG(tex_data->get_depth() != 1, "texture must be a 2D non-array texture");
 	BitField<RenderingDevice::TextureUsageBits> usage = tex_data->get_usage_bits();
 	BitField<RenderingDevice::TextureUsageBits> expected_usage = RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT;
 	ERR_FAIL_COND_MSG((usage & expected_usage) != expected_usage, "target texture must allow copy to and sampling");
 	Vector2i size{ (int32_t)tex_data->get_width(), (int32_t)tex_data->get_height() };
-	RenderingDevice::DataFormat fmt = tex_data->get_format();
+	
 
 	const BitField<RenderingDevice::TextureUsageBits> work_usage = RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT;
 
@@ -616,6 +690,25 @@ void CalicoPainter::PainterImpl::set_target_texture(RID i_rs_texture)
 	AttachmentInfo a_info{ .fmt = fmt, .samples = SAMPLE_COUNT, .usage = work_usage };
 	framebuffers[FB_APPLY].fmt = ctx.framebuffer_fmt_create(&a_info, 1);
 	ERR_FAIL_COND(framebuffers[FB_APPLY].fmt < 0);
+
+	if (!keep_pso)
+	{
+		// apply pass: recreate
+		Pass& apply_pass = passes[PASS_APPLY];
+		apply_pass.pso = ctx.render_pipeline_create(RenderPipelineCreateInfo{
+			.spv = apply_pass_spv,
+			.framebuffer_fmt = framebuffers[FB_APPLY].fmt,
+			.vertex_fmt = -1,
+			.samples = RenderingDevice::TEXTURE_SAMPLES_1,
+			.cull_mode = RenderingDevice::POLYGON_CULL_DISABLED, // we are working with triangles in uv space
+			.primitive_type = RenderingDevice::RENDER_PRIMITIVE_TRIANGLES,
+			.depth_test = false,
+			.depth_write = false,
+			.color_attachment_count = 1
+			});
+		ERR_FAIL_COND(!apply_pass.pso.is_valid());
+	}
+	
 
 	work_texture = ctx.create_texture2d(fmt, size, work_usage);
 	ERR_FAIL_COND_MSG(!ctx.rd->texture_is_valid(work_texture), "failed to create work texture");
@@ -637,6 +730,16 @@ void CalicoPainter::PainterImpl::set_target_texture(RID i_rs_texture)
 	scene_buf_dirty = true;
 }
 
+
+
+bool CalicoPainter::PainterImpl::RDContext::uniform_set_create(TypedArray<Ref<RDUniform>> uniforms, RID shader, uint32_t set_idx, RID& o_set, const String* res_name)
+{
+	uniform_set_destroy(o_set);
+	ERR_FAIL_COND_V(!shader.is_valid(), false);
+	o_set = rd->uniform_set_create(uniforms, shader, set_idx);
+	ERR_FAIL_COND_V(!rd->uniform_set_is_valid(o_set), false);
+	return true;
+}
 
 RID CalicoPainter::PainterImpl::RDContext::create_texture2d(RenderingDevice::DataFormat fmt, Vector2i size, BitField<RenderingDevice::TextureUsageBits> usage, bool discardable /*= false*/)
 {
@@ -802,6 +905,7 @@ Pipeline CalicoPainter::PainterImpl::RDContext::compute_pipeline_create(Ref<RDSh
 	ERR_FAIL_COND_V(!rd->compute_pipeline_is_valid(result.pipeline), Pipeline{});
 	return result;
 }
+
 
 void CalicoPainter::push_strokes(PackedFloat32Array i_data)
 {
@@ -988,6 +1092,7 @@ void CalicoPainter::PainterImpl::flush()
 	if (has_work)
 	{
 		run_stamp_uv_pass();
+		run_apply_pass();
 	}
 }
 
@@ -1080,15 +1185,54 @@ void CalicoPainter::PainterImpl::run_depth_prepass()
 		// this should never happen
 		create_depth_prepass_set();
 	}
-	int64_t list = ctx.rd->draw_list_begin(framebuffers[FB_DEPTH].framebuffer, RenderingDevice::DRAW_CLEAR_DEPTH, {}, 0.f); // reverse-z
-	ctx.rd->draw_list_bind_render_pipeline(list, depth_prepass.pso.pipeline);
-	ctx.rd->draw_list_bind_uniform_set(list, depth_prepass.uset, SET_ID);
-	ctx.rd->draw_list_bind_vertex_array(list, mesh.vertex_array);
-	ctx.rd->draw_list_bind_index_array(list, mesh.index_array);
-	ctx.rd->draw_list_draw(list, true, 1);
-	ctx.rd->draw_list_end();
+	ctx.draw_pass(
+		depth_prepass, 
+		DrawPassParams{
+			.framebuffer = framebuffers[FB_DEPTH].framebuffer,
+			.flags = RenderingDevice::DRAW_CLEAR_DEPTH,
+			.depth_clear_color = 0.f, // reverse-z
+			.mesh = &mesh
+		}
+	);
 }
 
+void CalicoPainter::PainterImpl::RDContext::draw_pass(Pass& pass, const DrawPassParams& draw_params)
+{
+	rd->draw_command_begin_label(pass.name, Color{ 1.f, 1.f, 1.f, 1.f });
+	int64_t list = rd->draw_list_begin(draw_params.framebuffer, draw_params.flags, draw_params.clear_colors, draw_params.depth_clear_color);
+	rd->draw_list_bind_render_pipeline(list, pass.pso.pipeline);
+	rd->draw_list_bind_uniform_set(list, pass.uset, SET_ID);
+	if (!draw_params.push_constants.is_empty())
+	{
+		rd->draw_list_set_push_constant(list, draw_params.push_constants, draw_params.push_constants.size());
+	}
+	if (draw_params.mesh)
+	{
+		rd->draw_list_bind_vertex_array(list, draw_params.mesh->vertex_array);
+		rd->draw_list_bind_index_array(list, draw_params.mesh->index_array);
+		rd->draw_list_draw(list, true, 1);
+	}
+	else
+	{
+		rd->draw_list_draw(list, false, 1, 6); // six vertices for a single quad
+	}
+	rd->draw_list_end();
+	rd->draw_command_end_label();
+}
+void CalicoPainter::PainterImpl::RDContext::compute_pass(Pass& pass, const ComputePassParams& compute_params)
+{
+	rd->draw_command_begin_label(pass.name, Color{ 1.f, 1.f, 1.f, 1.f });
+	int64_t list = rd->compute_list_begin();
+	rd->compute_list_bind_compute_pipeline(list, pass.pso.pipeline);
+	rd->compute_list_bind_uniform_set(list, pass.uset, SET_ID);
+	if (!compute_params.push_constants.is_empty())
+	{
+		rd->compute_list_set_push_constant(list, compute_params.push_constants, compute_params.push_constants.size());
+	}
+	rd->compute_list_dispatch(list, compute_params.group_size_x, compute_params.group_size_y, compute_params.group_size_z);
+	rd->compute_list_end();
+	rd->draw_command_end_label();
+}
 void CalicoPainter::PainterImpl::run_accumulate_pass()
 {
 	// update overlay
@@ -1110,17 +1254,17 @@ void CalicoPainter::PainterImpl::run_accumulate_pass()
 	ERR_FAIL_COND(dx < 0 || dy < 0);
 	uint32_t size_x = Math::division_round_up((uint32_t)dx, ACCUMULATE_WORKGROUP_DIM_X);
 	uint32_t size_y = Math::division_round_up((uint32_t)dy, ACCUMULATE_WORKGROUP_DIM_Y);
-		
-	int64_t list = ctx.rd->compute_list_begin();
-	ctx.rd->compute_list_bind_compute_pipeline(list, workspace_accumulate_pass.pso.pipeline);
-	ctx.rd->compute_list_bind_uniform_set(list, workspace_accumulate_pass.uset, SET_ID);
 	std::size_t pc_bytes = sizeof(gpu::StrokeBatchInfo);
 	copy_buf.resize(pc_bytes);
 	std::memcpy(copy_buf.ptrw(), &stroke_batch, pc_bytes);
-
-	ctx.rd->compute_list_set_push_constant(list, copy_buf, pc_bytes);
-	ctx.rd->compute_list_dispatch(list, size_x, size_y, 1);
-	ctx.rd->compute_list_end();
+	ctx.compute_pass(
+		workspace_accumulate_pass,
+		ComputePassParams{
+			.push_constants = copy_buf,
+			.group_size_x = size_x,
+			.group_size_y = size_y
+		}
+	);
 }
 
 void CalicoPainter::PainterImpl::run_stamp_uv_pass()
@@ -1130,13 +1274,31 @@ void CalicoPainter::PainterImpl::run_stamp_uv_pass()
 	{
 		create_stamp_uv_pass_set();
 	}
-	int64_t list = ctx.rd->draw_list_begin(framebuffers[FB_STAMP].framebuffer, RenderingDevice::DRAW_CLEAR_ALL, { Color{ 0.f, 0.f, 0.f, 0.f } });
-	ctx.rd->draw_list_bind_render_pipeline(list, stamp_uv_pass.pso.pipeline);
-	ctx.rd->draw_list_bind_uniform_set(list, stamp_uv_pass.uset, SET_ID);
-	ctx.rd->draw_list_bind_vertex_array(list, mesh.vertex_array);
-	ctx.rd->draw_list_bind_index_array(list, mesh.index_array);
-	ctx.rd->draw_list_draw(list, true, 1);
-	ctx.rd->draw_list_end();
+	ctx.draw_pass(stamp_uv_pass, 
+		DrawPassParams{ 
+			.framebuffer = framebuffers[FB_STAMP].framebuffer, 
+			.flags = RenderingDevice::DRAW_CLEAR_ALL, 
+			.clear_colors = { Color{ 0.f, 0.f, 0.f, 0.f } }, 
+			.mesh = &mesh 
+		}
+	);
+}
+
+void CalicoPainter::PainterImpl::run_apply_pass()
+{
+	Pass& pass = passes[PASS_APPLY];
+	if (!ctx.rd->uniform_set_is_valid(pass.uset))
+	{
+		create_apply_pass_set();
+	}
+	ctx.draw_pass(pass,
+		DrawPassParams{
+			.framebuffer = framebuffers[FB_APPLY].framebuffer,
+			.flags = RenderingDevice::DRAW_CLEAR_ALL,
+			.clear_colors = { Color{ 0.f, 0.f, 0.f, 0.f } },
+			.mesh = nullptr
+		}
+	);
 }
 
 void CalicoPainter::commit()
