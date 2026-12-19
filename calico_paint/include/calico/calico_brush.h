@@ -16,6 +16,8 @@ public:
 	void set_radius(float i_radius);
 	void set_opacity(float i_opacity);
 	void set_modulate_color(godot::Color i_modulate_color);
+	void set_size_pressure_weight(float i_weight);
+	void set_opacity_pressure_weight(float i_weight);
 	gpu::Brush data() const { return brush; }
 private:
 	static void _bind_methods();

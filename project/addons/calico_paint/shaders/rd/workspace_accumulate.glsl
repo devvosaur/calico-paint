@@ -26,6 +26,24 @@ layout(push_constant, std430) uniform PushConstants
 #define EPSILON 1e-4f
 
 
+
+// pressure_weight == 0.f -> modifier = 1.f. pressure_weight == 1.f -> pressure. For intermediate values, lerp
+float get_pressure_modifier(float pressure, float pressure_weight)
+{
+    return mix(1.f, pressure, pressure_weight);
+}
+
+float get_radius(float r, float pressure, float pressure_weight)
+{
+    return r * get_pressure_modifier(pressure, pressure_weight);
+}
+
+float get_opacity(float opacity, float pressure, float pressure_weight)
+{
+    return opacity * get_pressure_modifier(pressure, pressure_weight);
+}
+
+
 void main()
 {
     ivec2 coords = ivec2(gl_GlobalInvocationID.xy) + batch.bb_min;
@@ -40,7 +58,6 @@ void main()
     float value = imageLoad(stroke_overlay, coords).r;
     
     uint stroke_count = batch.stroke_count;
-    float r_sq = brush.radius * brush.radius;
     
     for (uint i = 0; i < stroke_count; ++i)
     {
@@ -57,11 +74,13 @@ void main()
         
         vec2 cp = coords - p;
         float dist_sq = dot(cp, cp);
-        if (dist_sq < r_sq)
+        
+        float w = mix(segm.a.strength, segm.b.strength, t);
+        float radius = get_radius(brush.radius, w, brush.size_pressure);
+        if (dist_sq < radius * radius)
         {
             // interpolate the strength at time t across the segment
-            float w = mix(segm.a.strength, segm.b.strength, t);
-            value = max(value, w * brush.opacity); // for a classic brush, get the highest value for accumulation
+            value = max(value, get_opacity(brush.opacity, w, brush.opacity_pressure)); // for a classic brush, get the highest value for accumulation
         }
     }
     

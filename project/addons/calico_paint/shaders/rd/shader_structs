@@ -36,8 +36,9 @@ struct Brush
 {
     float radius;
     float opacity;
+    float size_pressure; // pressure contribution to size. 0 = pressure does not affect size, 1 = pressure determines size
+    float opacity_pressure; // pressure contribution for opacity. 0 = pressure does not affect opacity, 1 = pressure determines opacity
     // uint mode;
-    float _pad[2];
     vec4 modulate_color;
 };
 
