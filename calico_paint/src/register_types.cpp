@@ -4,6 +4,7 @@
 #include <godot_cpp/godot.hpp>
 #include "calico/calico_painter.h"
 #include "calico/calico_brush.h"
+#include "calico/calico_input_actions.h"
 
 using namespace godot;
 using namespace calico;
@@ -42,6 +43,8 @@ void initialize_calico_paint_module(ModuleInitializationLevel p_level)
 	}
 
 	CALICO_CLASSES(GDREGISTER_CLASS)
+
+	register_default_actions();
 }
 
 void uninitialize_calico_paint_module(ModuleInitializationLevel p_level)

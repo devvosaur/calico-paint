@@ -17,6 +17,7 @@ class ArrayMesh;
 class Texture2D;
 class Texture2DRD;
 class String;
+class StringName;
 class ObjectID;
 class Variant;
 class Callable;
@@ -54,6 +55,7 @@ using godot::PackedByteArray;
 using godot::PackedFloat32Array;
 
 using godot::String;
+using godot::StringName;
 using godot::ObjectID;
 using godot::Variant;
 using godot::Callable;
