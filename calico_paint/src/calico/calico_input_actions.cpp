@@ -7,13 +7,7 @@
 
 namespace calico
 {
-using godot::InputMap;
-using godot::InputEvent;
-using godot::InputEventMouseButton;
-using godot::MouseButton;
 using godot::ProjectSettings;
-using godot::Dictionary;
-using godot::Array;
 
 template <typename Function>
 void register_action(const StringName& action, Function&& evt_builder)
@@ -39,9 +33,6 @@ void register_action(const StringName& action, Function&& evt_builder)
 }
 void register_default_actions()
 {
-	InputMap* input_map = InputMap::get_singleton();
-	ERR_FAIL_NULL_MSG(input_map, "could not retrieve input map - default actions were not registered");
-	
 	const CalicoInputActions& actions = CalicoInputActions::get_default_actions();
 
 	register_action(

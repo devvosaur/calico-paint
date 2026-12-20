@@ -13,6 +13,8 @@ namespace godot
 class RenderingDevice; 
 class Object;
 class RefCounted;
+class Node;
+class Mesh;
 class ArrayMesh;
 class Texture2D;
 class Texture2DRD;
@@ -26,6 +28,12 @@ template <typename T>
 class Ref;
 template <typename T>
 class BitField;
+
+class InputEvent;
+class InputEventMouseButton;
+enum MouseButton;
+class Dictionary;
+class Array;
 }
 
 namespace calico
@@ -40,6 +48,8 @@ using godot::Transform3D;
 using godot::Projection;
 using godot::Object;
 using godot::RefCounted;
+using godot::Node;
+using godot::Mesh;
 using godot::ArrayMesh;
 using godot::Texture2D;
 using godot::Texture2DRD;
@@ -63,6 +73,13 @@ using godot::RDShaderSPIRV;
 
 template<typename T>
 using BitField = godot::BitField<T>;
+
+
+using godot::InputEvent;
+using godot::InputEventMouseButton;
+using godot::MouseButton;
+using godot::Dictionary;
+using godot::Array;
 }
 
 #endif  // CALICO_GODOT_TYPES_H
