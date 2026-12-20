@@ -564,19 +564,8 @@ void CalicoPainter::set_mesh(Ref<ArrayMesh> i_mesh, int32_t i_surface /*= 0*/)
 		return;
 	}
 
-	ERR_FAIL_COND_MSG(i_surface < 0 || i_surface >= i_mesh->get_surface_count(), "surface id is not valid");
-	ERR_FAIL_COND_MSG(i_mesh->surface_get_primitive_type(i_surface) != Mesh::PRIMITIVE_TRIANGLES, "mesh must be a triangle mesh");
-
-	BitField<ArrayMesh::ArrayFormat> array_fmt = i_mesh->surface_get_format(i_surface);
-	const BitField<ArrayMesh::ArrayFormat> desired_attribs = ArrayMesh::ARRAY_FORMAT_VERTEX
-		| ArrayMesh::ARRAY_FORMAT_NORMAL 
-		| ArrayMesh::ARRAY_FORMAT_TEX_UV 
-		| ArrayMesh::ARRAY_FORMAT_INDEX
-	;
-	ERR_FAIL_COND_MSG(
-		(array_fmt & desired_attribs) != desired_attribs,
-		"mesh must have vertices, normals, uv and index"
-	);
+	ERR_FAIL_COND_MSG(!is_mesh_compatible(i_mesh, i_surface), "incompatible mesh: surface id must be valid, mesh must be an array mesh with primitive type = triangles and must have vertex, normal, tex_uv and index");
+	
 
 	Array mesh_data = i_mesh->surface_get_arrays(i_surface);
 
@@ -802,11 +791,10 @@ void CalicoPainter::PainterImpl::set_workspace_size(Vector2i i_size)
 		return;
 	}
 
-	ERR_FAIL_COND(i_size.x <= 0 || i_size.y <= 0);
-
 	destroy_workspace_gpu_resources();
-	
-	workspace_size = i_size;
+	workspace_size = i_size.max(Vector2i{ 0, 0 });
+
+	ERR_FAIL_COND(i_size.x <= 0 || i_size.y <= 0);
 
 	depth_texture = ctx.create_texture2d(DEPTH_FORMAT, workspace_size, DEPTH_USAGE, false);
 	ERR_FAIL_COND(!ctx.rd->texture_is_valid(depth_texture));
@@ -832,7 +820,8 @@ void CalicoPainter::_bind_methods()
 	ClassDB::bind_method(D_METHOD("set_camera_data", "i_camera_transform", "i_projection"), &CalicoPainter::set_camera_data);
 	ClassDB::bind_method(D_METHOD("set_model_matrix", "i_model_transform"), &CalicoPainter::set_model_matrix);
 	ClassDB::bind_method(D_METHOD("set_brush_data", "i_brush"), &CalicoPainter::set_brush_data);
-	ClassDB::bind_method(D_METHOD("push_strokes", "data"), &CalicoPainter::push_strokes);
+	void (CalicoPainter:: * push_strokes_method)(PackedFloat32Array) = &CalicoPainter::push_strokes; // disambiguate between overloaded functions
+	ClassDB::bind_method(D_METHOD("push_strokes", "data"), push_strokes_method);
 
 	ClassDB::bind_method(D_METHOD("get_depth_texture"), &CalicoPainter::get_depth_texture);
 	ClassDB::bind_method(D_METHOD("get_work_texture"), &CalicoPainter::get_work_texture);
@@ -945,6 +934,19 @@ void CalicoPainter::push_strokes(PackedFloat32Array i_data)
 
 }
 
+void CalicoPainter::push_strokes(const LocalVector<gpu::StrokeSegment>& i_strokes)
+{
+	if (i_strokes.is_empty()) [[unlikely]]
+	{
+		return;
+	}
+
+	std::size_t offset = strokes.size();
+	std::size_t count = i_strokes.size();
+	strokes.resize(offset + count);
+	std::memcpy(strokes.ptr() + offset, i_strokes.ptr(), sizeof(gpu::StrokeSegment) * count);
+}
+
 
 void CalicoPainter::PainterImpl::push_strokes(LocalVector<gpu::StrokeSegment>&& i_strokes)
 {
@@ -975,7 +977,6 @@ void CalicoPainter::PainterImpl::clear_pending_work()
 		ERR_FAIL_COND_MSG(err != OK, "could not clear overlay texture");
 	}
 	strokes.clear();
-	//pending_work.store(false, std::memory_order_release);
 	
 }
 
@@ -1032,6 +1033,33 @@ void CalicoPainter::flush()
 			ptr->flush(); 
 		}
 	);
+}
+
+bool CalicoPainter::is_mesh_compatible(Ref<Mesh> i_mesh, uint32_t i_surface)
+{
+	Ref<ArrayMesh> array_mesh = i_mesh;
+	if (array_mesh.is_null())
+	{
+		return false;
+	}
+	if (i_surface >= array_mesh->get_surface_count())
+	{
+		return false;
+	}
+
+	if (array_mesh->surface_get_primitive_type(i_surface) != Mesh::PRIMITIVE_TRIANGLES)
+	{
+		return false;
+	}
+
+	BitField<ArrayMesh::ArrayFormat> array_fmt = array_mesh->surface_get_format(i_surface);
+	const BitField<ArrayMesh::ArrayFormat> desired_attribs = ArrayMesh::ARRAY_FORMAT_VERTEX
+		| ArrayMesh::ARRAY_FORMAT_NORMAL
+		| ArrayMesh::ARRAY_FORMAT_TEX_UV
+		| ArrayMesh::ARRAY_FORMAT_INDEX
+		;
+	
+	return (array_fmt & desired_attribs) == desired_attribs;
 }
 
 Ref<Texture2DRD> CalicoPainter::get_depth_texture() const

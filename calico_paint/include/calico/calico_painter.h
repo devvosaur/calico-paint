@@ -32,6 +32,7 @@ public:
 		The current strength must combine the brush strength with the input strength (or not??? and brush data will store brush strength as well. Final strength = brush strength * input strength)
 	*/ 
 	void push_strokes(PackedFloat32Array i_data);
+	void push_strokes(const LocalVector<gpu::StrokeSegment>& i_strokes);
 	// cancel pending work
 	void cancel();
 	// commit pending work: copy the work texture onto the target texture and clear all pending data
@@ -39,6 +40,7 @@ public:
 	// flush data: accumulate stroke data into the stroke overlay, apply the strokes to the work texture
 	void flush();
 
+	static bool is_mesh_compatible(Ref<Mesh> i_mesh, uint32_t i_surface);
 	
 	Ref<Texture2DRD> get_depth_texture() const;
 	Ref<Texture2DRD> get_work_texture() const;
