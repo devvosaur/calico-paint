@@ -256,6 +256,8 @@ private:
 	// passes. For the painter, each pass is one pipeline/draw call
 	Pass passes[PASS_COUNT] = {};
 
+	bool needs_commit = false;
+
 	Ref<RDShaderSPIRV> apply_pass_spv = nullptr;
 	// scratch
 	PackedByteArray copy_buf = {};
@@ -819,7 +821,8 @@ void CalicoPainter::_bind_methods()
 	ClassDB::bind_method(D_METHOD("flush"), &CalicoPainter::flush);
 	ClassDB::bind_method(D_METHOD("set_camera_data", "i_camera_transform", "i_projection"), &CalicoPainter::set_camera_data);
 	ClassDB::bind_method(D_METHOD("set_model_matrix", "i_model_transform"), &CalicoPainter::set_model_matrix);
-	ClassDB::bind_method(D_METHOD("set_brush_data", "i_brush"), &CalicoPainter::set_brush_data);
+	bool (CalicoPainter:: * set_brush_data_method)(Ref<CalicoBrush>) = &CalicoPainter::set_brush_data; // disambiguate between overloaded functions
+	ClassDB::bind_method(D_METHOD("set_brush_data", "i_brush"), set_brush_data_method);
 	void (CalicoPainter:: * push_strokes_method)(PackedFloat32Array) = &CalicoPainter::push_strokes; // disambiguate between overloaded functions
 	ClassDB::bind_method(D_METHOD("push_strokes", "data"), push_strokes_method);
 
@@ -931,7 +934,6 @@ void CalicoPainter::push_strokes(PackedFloat32Array i_data)
 		to_stroke_pt(ptr, segm.b);
 		strokes.push_back(std::move(segm));
 	}
-
 }
 
 void CalicoPainter::push_strokes(const LocalVector<gpu::StrokeSegment>& i_strokes)
@@ -977,7 +979,7 @@ void CalicoPainter::PainterImpl::clear_pending_work()
 		ERR_FAIL_COND_MSG(err != OK, "could not clear overlay texture");
 	}
 	strokes.clear();
-	
+	needs_commit = false;
 }
 
 void CalicoPainter::set_camera_data(const Transform3D& i_camera_transform, const Projection& i_projection)
@@ -1017,10 +1019,13 @@ void CalicoPainter::PainterImpl::set_brush_data(gpu::Brush i_brush)
 bool CalicoPainter::set_brush_data(Ref<CalicoBrush> i_brush)
 {
 	ERR_FAIL_COND_V(i_brush.is_null(), false);
-	RENDER_THREAD_DISPATCH([ptr = pimpl, brush = i_brush->data()] () -> void { ptr->set_brush_data(brush); });
+	set_brush_data(i_brush->data());
 	return true;
 }
-
+void CalicoPainter::set_brush_data(gpu::Brush i_brush)
+{
+	RENDER_THREAD_DISPATCH([ptr = pimpl, brush = std::move(i_brush)]() -> void { ptr->set_brush_data(brush); });
+}
 void CalicoPainter::flush()
 {
 	LocalVector<gpu::StrokeSegment> tmp;
@@ -1121,6 +1126,8 @@ void CalicoPainter::PainterImpl::flush()
 	{
 		run_stamp_uv_pass();
 		run_apply_pass();
+
+		needs_commit = true;
 	}
 }
 
@@ -1338,15 +1345,18 @@ void CalicoPainter::PainterImpl::commit()
 {
 	flush();
 	
-	ERR_FAIL_COND(!ctx.rd->texture_is_valid(target_texture) || !ctx.rd->texture_is_valid(work_texture));
-	
-	Vector3 size{ float(uv_space_size.x), float(uv_space_size.y), 1.f }; // size.z is 1 since this is a 2D texture
-	// from_pos and to_pos: starting position on from/to texture, both must be Vector3{ 0, 0, 0 } in this case
-	Error err = ctx.rd->texture_copy(work_texture, target_texture, Vector3{ 0.f, 0.f, 0.f }, Vector3{ 0.f, 0.f, 0.f}, size, 0, 0, 0, 0);
-	// TODO: handle mipmaps?
-	ERR_FAIL_COND(err != OK);
-	
-	clear_pending_work();
+	if (needs_commit)
+	{
+		ERR_FAIL_COND(!ctx.rd->texture_is_valid(target_texture) || !ctx.rd->texture_is_valid(work_texture));
+
+		Vector3 size{ float(uv_space_size.x), float(uv_space_size.y), 1.f }; // size.z is 1 since this is a 2D texture
+		// from_pos and to_pos: starting position on from/to texture, both must be Vector3{ 0, 0, 0 } in this case
+		Error err = ctx.rd->texture_copy(work_texture, target_texture, Vector3{ 0.f, 0.f, 0.f }, Vector3{ 0.f, 0.f, 0.f }, size, 0, 0, 0, 0);
+		// TODO: handle mipmaps?
+		ERR_FAIL_COND(err != OK);
+
+		clear_pending_work();
+	}
 }
 
 }

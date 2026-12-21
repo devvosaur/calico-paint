@@ -26,6 +26,7 @@ public:
 	void set_camera_data(const Transform3D& i_camera_transform, const Projection& i_projection);
 	void set_model_matrix(const Transform3D& i_model_transform);
 	bool set_brush_data(Ref<CalicoBrush> i_brush);
+	void set_brush_data(gpu::Brush i_brush);
 	/*
 		Packed* Array should be passed by reference.Expected data : data should represent segments.This is a list of segment. 
 		Each segment is composed of two data points, each containing 5 floats (position(x, y), tilt x, tilt y, current strength). 
