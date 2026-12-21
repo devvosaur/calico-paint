@@ -14,6 +14,8 @@ class RenderingDevice;
 class Object;
 class RefCounted;
 class Node;
+class Camera3D;
+class SubViewportContainer;
 class Mesh;
 class ArrayMesh;
 class Texture2D;
@@ -35,6 +37,8 @@ class InputEventMouseMotion;
 enum MouseButton;
 class Dictionary;
 class Array;
+
+class RDUniform;
 }
 
 namespace calico
@@ -50,6 +54,8 @@ using godot::Projection;
 using godot::Object;
 using godot::RefCounted;
 using godot::Node;
+using godot::Camera3D;
+using godot::SubViewportContainer;
 using godot::Mesh;
 using godot::ArrayMesh;
 using godot::Texture2D;
@@ -64,7 +70,7 @@ using godot::PackedVector3Array;
 using godot::PackedInt32Array;
 using godot::PackedByteArray;
 using godot::PackedFloat32Array;
-
+using godot::PackedColorArray;
 using godot::String;
 using godot::StringName;
 using godot::ObjectID;
@@ -82,6 +88,8 @@ using godot::InputEventMouseMotion;
 using godot::MouseButton;
 using godot::Dictionary;
 using godot::Array;
+
+using godot::RDUniform;
 }
 
 #endif  // CALICO_GODOT_TYPES_H
