@@ -7,6 +7,7 @@
 #include <godot_cpp/classes/input_event.hpp>
 #include <godot_cpp/classes/array_mesh.hpp>
 
+
 namespace calico
 {
 
@@ -27,7 +28,13 @@ public:
 	void set_mesh(Ref<ArrayMesh> i_mesh);
 	void set_default_mesh(Ref<ArrayMesh> i_mesh);
 	Ref<ArrayMesh> get_default_mesh() const { return default_mesh; }
+	Camera3D* get_camera() { return camera; }
+	SubViewportContainer* get_viewport_container() { return viewport_container; }
+	void set_camera(Camera3D* i_camera);
+	void set_viewport_container(SubViewportContainer* i_viewport_container);
 private:
+	static Vector2i calculate_workspace_extent_from_container(const SubViewportContainer* i_viewport_container);
+	void set_workspace_extent(Vector2i i_extent);
 	void update_paint_session(bool commit = false);
 	void request_commit();
 	static void _bind_methods();
@@ -39,6 +46,8 @@ private:
 	};
 
 	Ref<ArrayMesh> default_mesh = nullptr;
+	Camera3D* camera = nullptr;
+	SubViewportContainer* viewport_container = nullptr;
 
 	Ref<CalicoPainter> paint_session = nullptr;
 	Ref<Mesh> active_mesh = nullptr;
