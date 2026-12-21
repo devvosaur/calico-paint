@@ -5,6 +5,7 @@
 #include "calico/calico_painter.h"
 #include "calico/calico_brush.h"
 #include "calico/calico_input_actions.h"
+#include "calico/calico_paint_controller.h"
 
 using namespace godot;
 using namespace calico;
@@ -32,7 +33,8 @@ GDExtensionBool GDE_EXPORT calico_paint_library_init(GDExtensionInterfaceGetProc
 // x macros
 #define CALICO_CLASSES(x) \
 	x(CalicoPainter) \
-	x(CalicoBrush)
+	x(CalicoBrush) \
+	x(CalicoPaintController)
 
 
 void initialize_calico_paint_module(ModuleInitializationLevel p_level)

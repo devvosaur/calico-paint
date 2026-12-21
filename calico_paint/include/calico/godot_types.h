@@ -31,6 +31,7 @@ class BitField;
 
 class InputEvent;
 class InputEventMouseButton;
+class InputEventMouseMotion;
 enum MouseButton;
 class Dictionary;
 class Array;
@@ -77,6 +78,7 @@ using BitField = godot::BitField<T>;
 
 using godot::InputEvent;
 using godot::InputEventMouseButton;
+using godot::InputEventMouseMotion;
 using godot::MouseButton;
 using godot::Dictionary;
 using godot::Array;
