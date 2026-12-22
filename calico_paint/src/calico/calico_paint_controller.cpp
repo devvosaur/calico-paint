@@ -5,6 +5,10 @@
 #include <godot_cpp/classes/camera3d.hpp>
 #include <godot_cpp/classes/input.hpp>
 #include <godot_cpp/classes/input_event_mouse_motion.hpp>
+#include <godot_cpp/classes/texture2drd.hpp>
+#include <godot_cpp/classes/mesh_instance3d.hpp>
+#include "calico/rd_context.h"
+
 using namespace godot;
 
 namespace calico
@@ -12,6 +16,12 @@ namespace calico
 CalicoPaintController::CalicoPaintController()
 {
 	stroke_builder.setup(1, 0.f);
+	uv_texture = memnew(Texture2DRD);
+	display_material = memnew(StandardMaterial3D);
+	display_material->set_shading_mode(BaseMaterial3D::SHADING_MODE_UNSHADED);
+	display_material->set_cull_mode(BaseMaterial3D::CULL_BACK);
+	display_material->set_depth_draw_mode(BaseMaterial3D::DEPTH_DRAW_ALWAYS);
+	display_material->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, uv_texture);
 }
 CalicoPaintController::~CalicoPaintController()
 {
@@ -19,7 +29,14 @@ CalicoPaintController::~CalicoPaintController()
 void CalicoPaintController::_ready()
 {
 	paint_session = memnew(CalicoPainter);
+	paint_session->set_brush_data(gpu::Brush{ .radius = 32.f, .opacity = 1.f, .size_pressure = .95f, .opacity_pressure = 0.f, .modulate_color = gpu::vec4{.x = 1.f, .y = 1.f, .z = 1.f, .w = 1.f } });
 	paint_session->set_workspace_size(workspace_extent);
+	display_material->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, paint_session->get_work_texture());
+	if (mesh_instance)
+	{
+		mesh_instance->set_material_override(display_material);
+	}
+	
 	if (active_mesh.is_valid())
 	{
 		paint_session->set_mesh(active_mesh, 0);
@@ -28,6 +45,21 @@ void CalicoPaintController::_ready()
 	{
 		set_mesh(default_mesh);
 	}
+	
+	update_camera_data();
+	
+	RENDER_THREAD_DISPATCH(
+	   [uv_sz=uv_texture_size, uv_texture=uv_texture, painter=paint_session]()->void
+	   {
+		   RDContext ctx;
+		   ctx.rd = RenderingServer::get_singleton()->get_rendering_device();
+		   RID tex_res = ctx.create_texture2d(RenderingDevice::DATA_FORMAT_R16G16B16A16_SFLOAT, uv_sz, RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT);
+		   ctx.rd->texture_clear(tex_res, Color{0.f, 0.f, 0.f, 0.f }, 0, 1, 0, 1);
+		   uv_texture->set_texture_rd_rid(tex_res);
+		   painter->set_target_texture(uv_texture);
+	   }
+	);
+	
 }
 
 void CalicoPaintController::_process(double delta)
@@ -41,6 +73,17 @@ void CalicoPaintController::_exit_tree()
 	paint_session = nullptr;
 	active_mesh = nullptr;
 	input_mode = INPUT_MODE_NONE;
+	
+	RENDER_THREAD_DISPATCH(
+	   [uv_texture=uv_texture, painter=paint_session]()->void
+	   {
+		   RDContext ctx;
+		   ctx.rd = RenderingServer::get_singleton()->get_rendering_device();
+		   RID rid = uv_texture->get_texture_rd_rid();
+		   ctx.texture_destroy(rid);
+		   uv_texture->set_texture_rd_rid(RID{});
+	   }
+	);
 }
 
 void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
@@ -86,6 +129,19 @@ void CalicoPaintController::set_mesh(Ref<ArrayMesh> i_mesh)
 		paint_session->set_mesh(active_mesh);
 	}
 
+	if (mesh_instance)
+	{
+		mesh_instance->set_mesh(active_mesh);
+	}
+}
+
+void CalicoPaintController::set_mesh_instance(MeshInstance3D* i_instance)
+{
+	mesh_instance = i_instance;
+	if (mesh_instance)
+	{
+		mesh_instance->set_mesh(active_mesh);
+	}
 }
 
 void CalicoPaintController::set_default_mesh(Ref<ArrayMesh> i_mesh)
@@ -97,10 +153,18 @@ void CalicoPaintController::set_default_mesh(Ref<ArrayMesh> i_mesh)
 	}
 }
 
+void CalicoPaintController::set_uv_texture_size(Vector2i i_uv_sz)
+{
+	uv_texture_size = i_uv_sz.max(Vector2i{ 0, 0 });
+}
+
 void CalicoPaintController::set_camera(Camera3D* i_camera)
 {
 	camera = i_camera;
-	
+	update_camera_data();
+}
+void CalicoPaintController::update_camera_data()
+{
 	if (camera && paint_session.is_valid())
 	{
 		paint_session->set_camera_data(camera->get_global_transform(), camera->get_camera_projection());
@@ -173,10 +237,17 @@ void CalicoPaintController::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_camera"), &CalicoPaintController::get_camera);
 	ClassDB::bind_method(D_METHOD("set_viewport_container", "i_viewport_container"), &CalicoPaintController::set_viewport_container);
 	ClassDB::bind_method(D_METHOD("get_viewport_container"), &CalicoPaintController::get_viewport_container);
-
+	ClassDB::bind_method(D_METHOD("set_uv_texture_size", "i_uv_texture_size"), &CalicoPaintController::set_uv_texture_size);
+	ClassDB::bind_method(D_METHOD("get_uv_texture_size"), &CalicoPaintController::get_uv_texture_size);
+	ClassDB::bind_method(D_METHOD("set_mesh_instance", "i_instance"), &CalicoPaintController::set_mesh_instance);
+	ClassDB::bind_method(D_METHOD("get_mesh_instance"), &CalicoPaintController::get_mesh_instance);
+	
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "default_mesh", PROPERTY_HINT_RESOURCE_TYPE, ArrayMesh::get_class_static(), PROPERTY_USAGE_DEFAULT), "set_default_mesh", "get_default_mesh");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "camera", PROPERTY_HINT_NODE_TYPE, "", PROPERTY_USAGE_DEFAULT, Camera3D::get_class_static()), "set_camera", "get_camera");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "viewport_container", PROPERTY_HINT_NODE_TYPE, "", PROPERTY_USAGE_DEFAULT, SubViewportContainer::get_class_static()), "set_viewport_container", "get_viewport_container");
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2I, "uv_texture_size", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT), "set_uv_texture_size", "get_uv_texture_size");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "mesh_instance", PROPERTY_HINT_NODE_TYPE, "", PROPERTY_USAGE_DEFAULT, MeshInstance3D::get_class_static()), "set_mesh_instance", "get_mesh_instance");
+	
 
 }
 
