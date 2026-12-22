@@ -14,20 +14,10 @@
 #include <godot_cpp/classes/array_mesh.hpp>
 #include "calico/calico_brush.h"
 #include "calico/rd_context.h"
-#include "calico/lambda_callable.h"
 #include "shader_data_model"
 
 using namespace godot;
 
-namespace calico
-{
-
-template <typename F>
-void render_thread_dispatch(F&& fn) { RenderingServer::get_singleton()->call_on_render_thread(callable_lambda(std::forward<F>(fn))); }
-
-}
-
-#define RENDER_THREAD_DISPATCH ::calico::render_thread_dispatch
 
 namespace calico
 {
@@ -585,12 +575,12 @@ void CalicoPainter::PainterImpl::set_target_texture(RID i_rs_texture)
 	destroy_uvspace_gpu_resources(keep_pso);
 	ERR_FAIL_COND_MSG(tex_data->get_depth() != 1, "texture must be a 2D non-array texture");
 	BitField<RenderingDevice::TextureUsageBits> usage = tex_data->get_usage_bits();
-	BitField<RenderingDevice::TextureUsageBits> expected_usage = RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT;
-	ERR_FAIL_COND_MSG((usage & expected_usage) != expected_usage, "target texture must allow copy to and sampling");
+	BitField<RenderingDevice::TextureUsageBits> expected_usage = RenderingDevice::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT;
+	ERR_FAIL_COND_MSG((usage & expected_usage) != expected_usage, "target texture must allow copy from, copy to and sampling");
 	Vector2i size{ (int32_t)tex_data->get_width(), (int32_t)tex_data->get_height() };
 	
 
-	const BitField<RenderingDevice::TextureUsageBits> work_usage = RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT;
+	const BitField<RenderingDevice::TextureUsageBits> work_usage = RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT;
 
 	// FB_APPLY depends on the target texture format
 	AttachmentInfo a_info{ .fmt = fmt, .samples = SAMPLE_COUNT, .usage = work_usage };
@@ -623,6 +613,14 @@ void CalicoPainter::PainterImpl::set_target_texture(RID i_rs_texture)
 	// stroke uv texture should never fail: we validated the format in _rt_init()
 	uv_space_size = size;
 	target_texture = tmp_target;
+	
+	// copy
+	{
+		Vector3 size{ float(uv_space_size.x), float(uv_space_size.y), 1.f }; // size.z is 1 since this is a 2D texture
+		// from_pos and to_pos: starting position on from/to texture, both must be Vector3{ 0, 0, 0 } in this case
+		Error err = ctx.rd->texture_copy(target_texture, work_texture, Vector3{ 0.f, 0.f, 0.f }, Vector3{ 0.f, 0.f, 0.f }, size, 0, 0, 0, 0);
+		ERR_FAIL_COND(err != OK);
+	}
 
 	// recreate framebuffers
 	// stamp framebuffer: writes onto the stroke uv texture (does not change with target texture format)
@@ -970,9 +968,9 @@ void CalicoPainter::PainterImpl::upload_strokes()
 {
 	if (uint32_t n = strokes.size(); n > 0)
 	{
-		uint32_t segm_size_bytes = (uint32_t)sizeof(gpu::StrokeSegment);
-		uint32_t max_stroke_batch = GPU_STROKE_BUFFER_SIZE / segm_size_bytes;
-		uint32_t copied = Math::min(max_stroke_batch, n);
+		const uint32_t segm_size_bytes = (uint32_t)sizeof(gpu::StrokeSegment);
+		const uint32_t max_stroke_batch = GPU_STROKE_BUFFER_SIZE / segm_size_bytes;
+		const uint32_t copied = Math::min(max_stroke_batch, n);
 
 		// top left (tl) and bottom right (br)
 		Vector2 tl{ strokes[0].a.pos.x, strokes[0].a.pos.y };
@@ -985,7 +983,7 @@ void CalicoPainter::PainterImpl::upload_strokes()
 			br.x = Math::max(br.x, Math::max(s.a.pos.x, s.b.pos.x));
 			br.y = Math::max(br.y, Math::max(s.a.pos.y, s.b.pos.y));
 		}
-		Vector2 radius{ brush.radius, brush.radius };
+		const Vector2 radius{ brush.radius, brush.radius };
 		Vector2 ws_size = workspace_size;
 		constexpr Vector2 ZERO{ 0.f, 0.f };
 		tl = (tl - radius).clamp(ZERO, ws_size);
@@ -1064,12 +1062,18 @@ void CalicoPainter::PainterImpl::run_accumulate_pass()
 	}
 
 	// dispatch size
-	int32_t dx = stroke_batch.bb_max.x - stroke_batch.bb_min.x;
-	int32_t dy = stroke_batch.bb_max.y - stroke_batch.bb_min.y;
+	const int32_t dx = stroke_batch.bb_max.x - stroke_batch.bb_min.x;
+	const int32_t dy = stroke_batch.bb_max.y - stroke_batch.bb_min.y;
 	ERR_FAIL_COND(dx < 0 || dy < 0);
-	uint32_t size_x = Math::division_round_up((uint32_t)dx, ACCUMULATE_WORKGROUP_DIM_X);
-	uint32_t size_y = Math::division_round_up((uint32_t)dy, ACCUMULATE_WORKGROUP_DIM_Y);
-	std::size_t pc_bytes = sizeof(gpu::StrokeBatchInfo);
+	const uint32_t size_x = Math::division_round_up((uint32_t)dx, ACCUMULATE_WORKGROUP_DIM_X);
+	const uint32_t size_y = Math::division_round_up((uint32_t)dy, ACCUMULATE_WORKGROUP_DIM_Y);
+	if (size_x == 0 || size_y == 0)
+	{
+		// nothing to do
+		return;
+	}
+	
+	const std::size_t pc_bytes = sizeof(gpu::StrokeBatchInfo);
 	copy_buf.resize(pc_bytes);
 	std::memcpy(copy_buf.ptrw(), &stroke_batch, pc_bytes);
 	ctx.compute_pass(

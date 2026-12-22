@@ -2,12 +2,19 @@
 #define CALICO_RD_CONTEXT_H
 #include "calico/gpu_resources.h"
 #include "calico/godot_types.h"
+#include "calico/lambda_callable.h"
+#include <godot_cpp/classes/rendering_server.hpp>
 #include <godot_cpp/classes/rendering_device.hpp>
 #include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/classes/rd_uniform.hpp>
 
 namespace calico
 {
+
+template <typename F>
+void render_thread_dispatch(F&& fn) { godot::RenderingServer::get_singleton()->call_on_render_thread(callable_lambda(std::forward<F>(fn))); }
+
+
 // the painter passes all contain a single pipeline, so put all config here
 struct DrawPassParams
 {
@@ -94,5 +101,9 @@ struct RDContext
 };
 
 }
+
+
+#define RENDER_THREAD_DISPATCH ::calico::render_thread_dispatch
+
 
 #endif // CALICO_RD_CONTEXT_H

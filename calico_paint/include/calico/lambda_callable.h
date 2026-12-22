@@ -137,7 +137,7 @@ public:
 		return lt(a, b);
 	}
 
-	virtual CompareLessFunc get_compare_less_func() const { return &LambdaCallable::compare_less_func; }
+	virtual CompareLessFunc get_compare_less_func() const override { return &LambdaCallable::compare_less_func; }
 	virtual bool is_valid() const override { return true; }
 	virtual ObjectID get_object() const override { return ObjectID{}; }
 	virtual void call(const Variant** p_arguments, int p_argcount, Variant& r_return_value, GDExtensionCallError& r_call_error) const override
