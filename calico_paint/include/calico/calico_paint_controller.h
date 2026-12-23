@@ -38,6 +38,7 @@ public:
 	void set_mesh_instance(MeshInstance3D* i_instance);
 	MeshInstance3D* get_mesh_instance() const { return mesh_instance; }
 private:
+	void viewport_container_resized();
 	static Vector2i calculate_workspace_extent_from_container(const SubViewportContainer* i_viewport_container);
 	void set_workspace_extent(Vector2i i_extent);
 	void update_camera_data();

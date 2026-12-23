@@ -15,7 +15,7 @@ public:
 	// pan on current camera plane
 	void pan(Vector2 delta);
 	// zoom
-	void zoom(float amount);
+	void zoom(float steps);
 	Transform3D transform() const;
 	Basis basis() const { return Basis{ quat }; }
 private:

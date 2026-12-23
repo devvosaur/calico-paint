@@ -20,9 +20,10 @@ void OrbitCamera::orbit(Vector2 delta)
 	quat = delta_yaw * quat * delta_pitch;
 	quat.normalize();
 }
-void OrbitCamera::zoom(float amount)
+void OrbitCamera::zoom(float steps)
 {
-	r = Math::max(r + amount, 1e-3f);
+	constexpr float factor = 1.15f;
+	r = Math::max(r * Math::pow(factor, steps), 1e-3f);
 }
 
 void OrbitCamera::pan(Vector2 delta)
@@ -32,8 +33,8 @@ void OrbitCamera::pan(Vector2 delta)
 	
 	// target is moved relative to the camera
 	// +delta.y since 2D coordinates have Y that points downwards
-	target -= delta.x * side;
-	target += delta.y * up;
+	target -= delta.x * side * r;
+	target += delta.y * up * r;
 }
 
 Transform3D OrbitCamera::transform() const

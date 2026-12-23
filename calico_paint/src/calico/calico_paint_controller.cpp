@@ -5,6 +5,7 @@
 #include <godot_cpp/classes/camera3d.hpp>
 #include <godot_cpp/classes/input.hpp>
 #include <godot_cpp/classes/input_event_mouse_motion.hpp>
+#include <godot_cpp/classes/input_event_mouse_button.hpp>
 #include <godot_cpp/classes/texture2drd.hpp>
 #include <godot_cpp/classes/mesh_instance3d.hpp>
 #include "calico/rd_context.h"
@@ -175,6 +176,35 @@ void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
 			input_mode = INPUT_MODE_CAMERA_PAN;
 		}
 	}
+	else if (Ref<InputEventMouseButton> mb_evt = p_event; mb_evt.is_valid())
+	{
+		if (camera)
+		{
+			int dir = 0;
+			float factor = mb_evt->get_factor();
+			if (factor <= 0.f)
+			{
+				// if unsupported, use 1
+				factor = 1.f;
+			}
+			MouseButton button = mb_evt->get_button_index();
+			if (button == MouseButton::MOUSE_BUTTON_WHEEL_UP)
+			{
+				dir = 1;
+			}
+			else if (button == MOUSE_BUTTON_WHEEL_DOWN)
+			{
+				dir = -1;
+			}
+			
+			if (dir != 0)
+			{
+				orbit.zoom(factor * dir);
+				camera->set_global_transform(orbit.transform());
+				update_camera_data();
+			}
+		}
+	}
 }
 
 void CalicoPaintController::set_mesh(Ref<ArrayMesh> i_mesh)
@@ -237,14 +267,30 @@ void CalicoPaintController::update_camera_data()
 
 void CalicoPaintController::set_viewport_container(SubViewportContainer* i_viewport_container)
 {
+	static const StringName resized_signal{ "resized" };
+	if (viewport_container != i_viewport_container)
+	{
+		if (viewport_container)
+		{
+			viewport_container->disconnect(resized_signal, callable_mp(this, &CalicoPaintController::viewport_container_resized));
+		}
+	}
 	viewport_container = i_viewport_container;
 	if (viewport_container)
 	{
+		Error err = viewport_container->connect(resized_signal, callable_mp(this, &CalicoPaintController::viewport_container_resized));
+		ERR_FAIL_COND_MSG(err != OK, "could not connect to viewport container resized() signal");
 		viewport_container->set_stretch(true);
 		viewport_container->set_stretch_shrink(1);
 	}
 	set_workspace_extent(calculate_workspace_extent_from_container(viewport_container));
 
+}
+
+void CalicoPaintController::viewport_container_resized()
+{
+	// TODO: maybe do not recreate at each resize but only when resizing stops for a few ms (i.e. it is stable)?
+	set_workspace_extent(calculate_workspace_extent_from_container(viewport_container));
 }
 
 Vector2i CalicoPaintController::calculate_workspace_extent_from_container(const SubViewportContainer* i_viewport_container)
