@@ -682,8 +682,13 @@ void CalicoPainter::PainterImpl::set_workspace_size(Vector2i i_size)
 
 	destroy_workspace_gpu_resources();
 	workspace_size = i_size.max(Vector2i{ 0, 0 });
-
-	ERR_FAIL_COND(i_size.x <= 0 || i_size.y <= 0);
+	if (i_size.x == 0 || i_size.y == 0)
+	{
+		// empty workspace
+		workspace_size = Vector2i{ 0, 0 };
+		return;
+	}
+	ERR_FAIL_COND(i_size.x < 0 || i_size.y < 0);
 
 	depth_texture = ctx.create_texture2d(DEPTH_FORMAT, workspace_size, DEPTH_USAGE, false);
 	ERR_FAIL_COND(!ctx.rd->texture_is_valid(depth_texture));
