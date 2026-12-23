@@ -501,8 +501,9 @@ void CalicoPainter::set_target_texture(Ref<Texture2D> i_target)
 
 	RENDER_THREAD_DISPATCH(
 		[ptr = pimpl, texture = texture, work = work]() -> void 
-		{ 
-			ptr->set_target_texture(texture); 
+		{
+			work->set_texture_rd_rid(RID{});
+			ptr->set_target_texture(texture);
 			work->set_texture_rd_rid(ptr->get_work_texture());
 		}
 	);
@@ -513,8 +514,12 @@ void CalicoPainter::set_workspace_size(Vector2i i_size)
 {
 	RENDER_THREAD_DISPATCH(
 		[ptr = pimpl, i_size, depth = depth, overlay = overlay]() -> void 
-		{ 
-			ptr->set_workspace_size(i_size); 
+		{
+			// replace Texture2DRD rids before attempting to edit the textures.
+			// Otherwise, the next texture rd rid assignment might trigger errors due to invalid texture RIDs
+			depth->set_texture_rd_rid(RID{});
+			overlay->set_texture_rd_rid(RID{});
+			ptr->set_workspace_size(i_size);
 			depth->set_texture_rd_rid(ptr->get_depth_texture());
 			overlay->set_texture_rd_rid(ptr->get_stroke_overlay_texture());
 		}
