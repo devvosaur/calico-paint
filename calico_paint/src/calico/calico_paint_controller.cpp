@@ -35,7 +35,6 @@ void CalicoPaintController::_ready()
 	paint_session = memnew(CalicoPainter);
 	paint_session->set_brush_data(gpu::Brush{ .radius = 32.f, .opacity = 1.f, .size_pressure = .95f, .opacity_pressure = 0.f, .modulate_color = gpu::vec4{.x = 1.f, .y = 1.f, .z = 1.f, .w = 1.f } });
 	paint_session->set_workspace_size(workspace_extent);
-	display_material->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, paint_session->get_work_texture());
 	if (mesh_instance)
 	{
 		mesh_instance->set_material_override(display_material);
@@ -52,7 +51,7 @@ void CalicoPaintController::_ready()
 	
 	
 	RENDER_THREAD_DISPATCH(
-	   [uv_sz=uv_texture_size, uv_texture=uv_texture, painter=paint_session]()->void
+	   [uv_sz=uv_texture_size, uv_texture=uv_texture, painter=paint_session, display_material=display_material]()->void
 	   {
 		   RDContext ctx;
 		   ctx.rd = RenderingServer::get_singleton()->get_rendering_device();
@@ -60,6 +59,8 @@ void CalicoPaintController::_ready()
 		   ctx.rd->texture_clear(tex_res, Color{0.f, 0.f, 0.f, 0.f }, 0, 1, 0, 1);
 		   uv_texture->set_texture_rd_rid(tex_res);
 		   painter->set_target_texture(uv_texture);
+		   
+		   display_material->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, painter->get_work_texture());
 	   }
 	);
 	
