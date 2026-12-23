@@ -9,6 +9,8 @@ namespace calico
 struct CalicoInputActions
 {
 	StringName paint;
+	StringName camera_rot;
+	StringName camera_pan;
 
 	static const CalicoInputActions& get_default_actions();
 };

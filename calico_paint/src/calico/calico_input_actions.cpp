@@ -46,12 +46,38 @@ void register_default_actions()
 			return evt;
 		}
 	);
+	
+	register_action(
+		actions.camera_rot,
+		[]() -> Ref<InputEventMouseButton>
+		{
+			Ref<InputEventMouseButton> evt = memnew(InputEventMouseButton);
+			evt->set_button_index(MouseButton::MOUSE_BUTTON_MIDDLE);
+			evt->set_pressed(true);
+			evt->set_device(InputEvent::DEVICE_ID_EMULATION);
+			return evt;
+		}
+	);
+	register_action(
+		actions.camera_pan,
+		[]() -> Ref<InputEventMouseButton>
+		{
+			Ref<InputEventMouseButton> evt = memnew(InputEventMouseButton);
+			evt->set_button_index(MouseButton::MOUSE_BUTTON_MIDDLE);
+			evt->set_pressed(true);
+			evt->set_shift_pressed(true);
+			evt->set_device(InputEvent::DEVICE_ID_EMULATION);
+			return evt;
+		}
+	);
 }
 
 const CalicoInputActions& CalicoInputActions::get_default_actions()
 {
 	static CalicoInputActions actions{
-		.paint = "calico_paint"
+		.paint = "calico_paint",
+		.camera_rot = "calico_rotate_camera",
+		.camera_pan = "calico_pan_camera"
 	};
 
 	return actions;

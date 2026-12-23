@@ -4,8 +4,11 @@
 #include <godot_cpp/templates/local_vector.hpp>
 #include <godot_cpp/variant/vector2i.hpp>
 #include <godot_cpp/variant/vector2.hpp>
+#include <godot_cpp/variant/vector3.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
+#include <godot_cpp/variant/basis.hpp>
+#include <godot_cpp/variant/quaternion.hpp>
 #include <godot_cpp/variant/projection.hpp>
 
 namespace godot 
@@ -50,7 +53,10 @@ using godot::LocalVector;
 using godot::RenderingDevice;
 using godot::Vector2i;
 using godot::Vector2;
+using godot::Vector3;
+using godot::Quaternion;
 using godot::Transform3D;
+using godot::Basis;
 using godot::Projection;
 using godot::Object;
 using godot::RefCounted;

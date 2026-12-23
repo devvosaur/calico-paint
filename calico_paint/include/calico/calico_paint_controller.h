@@ -3,6 +3,7 @@
 #include "calico/godot_types.h"
 #include "calico/stroke_builder.h"
 #include "calico/gpu_data.h"
+#include "calico/orbit_camera.h"
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/classes/input_event.hpp>
 #include <godot_cpp/classes/array_mesh.hpp>
@@ -47,7 +48,9 @@ private:
 	enum InputMode
 	{
 		INPUT_MODE_NONE,
-		INPUT_MODE_PAINT
+		INPUT_MODE_PAINT,
+		INPUT_MODE_CAMERA_ROT,
+		INPUT_MODE_CAMERA_PAN
 	};
 
 	Ref<ArrayMesh> default_mesh = nullptr;
@@ -64,6 +67,8 @@ private:
 	Vector2i uv_extent = Vector2i{ 0, 0 };
 	StrokeBuilder stroke_builder = StrokeBuilder{};
 	LocalVector<gpu::StrokeSegment> stroke_buffer = {};
+	OrbitCamera orbit = OrbitCamera{};
+	
 	InputMode input_mode = INPUT_MODE_NONE;
 	
 };

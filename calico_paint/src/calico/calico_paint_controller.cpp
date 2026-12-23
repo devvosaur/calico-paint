@@ -28,6 +28,9 @@ CalicoPaintController::~CalicoPaintController()
 }
 void CalicoPaintController::_ready()
 {
+	
+	
+	// initialze paint session
 	paint_session = memnew(CalicoPainter);
 	paint_session->set_brush_data(gpu::Brush{ .radius = 32.f, .opacity = 1.f, .size_pressure = .95f, .opacity_pressure = 0.f, .modulate_color = gpu::vec4{.x = 1.f, .y = 1.f, .z = 1.f, .w = 1.f } });
 	paint_session->set_workspace_size(workspace_extent);
@@ -46,7 +49,6 @@ void CalicoPaintController::_ready()
 		set_mesh(default_mesh);
 	}
 	
-	update_camera_data();
 	
 	RENDER_THREAD_DISPATCH(
 	   [uv_sz=uv_texture_size, uv_texture=uv_texture, painter=paint_session]()->void
@@ -59,6 +61,15 @@ void CalicoPaintController::_ready()
 		   painter->set_target_texture(uv_texture);
 	   }
 	);
+	
+	// initialize orbit camera
+	if (camera)
+	{
+		orbit = OrbitCamera{ camera->get_global_position(), mesh_instance ? mesh_instance->get_global_position() : Vector3{ 0.f, 0.f, 0.f } };
+		camera->set_global_transform(orbit.transform());
+	}
+	
+	update_camera_data();
 	
 }
 
@@ -88,6 +99,7 @@ void CalicoPaintController::_exit_tree()
 
 void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
 {
+	// TODO: refactor. Maybe an array of actions accessed by input_mode? Actions = 2 functions : select() update() ? 
 	const CalicoInputActions& actions = CalicoInputActions::get_default_actions();
 	if (input_mode == INPUT_MODE_PAINT)
 	{
@@ -105,11 +117,63 @@ void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
 		}
 		return;
 	}
+	else if (input_mode == INPUT_MODE_CAMERA_ROT)
+	{
+		if (p_event->is_action_released(actions.camera_rot))
+		{
+			camera->set_global_transform(orbit.transform());
+			update_camera_data();
+			input_mode = INPUT_MODE_NONE;
+		}
+		
+		Ref<InputEventMouseMotion> mm_evt = p_event;
+		if (mm_evt.is_valid())
+		{
+			constexpr float ORBIT_SENSITIVITY = .2f / Math::TAU;
+			Vector2 rel_pos = mm_evt->get_relative();
+			orbit.orbit(rel_pos * ORBIT_SENSITIVITY);
+			camera->set_global_transform(orbit.transform());
+		}
+		return;
+	}
+	else if (input_mode == INPUT_MODE_CAMERA_PAN)
+	{
+		if (p_event->is_action_released(actions.camera_pan))
+		{
+			camera->set_global_transform(orbit.transform());
+			update_camera_data();
+			input_mode = INPUT_MODE_NONE;
+		}
+		Ref<InputEventMouseMotion> mm_evt = p_event;
+		if (mm_evt.is_valid())
+		{
+			constexpr float PAN_SENSITIVITY = 1e-3f;
+			Vector2 rel_pos = mm_evt->get_relative();
+			orbit.pan(rel_pos * PAN_SENSITIVITY);
+			camera->set_global_transform(orbit.transform());
+		}
+		return;
+	}
 
 	if (p_event->is_action_pressed(actions.paint))
 	{
 		input_mode = INPUT_MODE_PAINT;
 		Input::get_singleton()->set_use_accumulated_input(false); // read raw input from mouse/pen when painting
+		
+	}
+	else if (p_event->is_action_pressed(actions.camera_rot, false, true))
+	{
+		if (camera)
+		{
+			input_mode = INPUT_MODE_CAMERA_ROT;
+		}
+	}
+	else if (p_event->is_action_pressed(actions.camera_pan, false, true))
+	{
+		if (camera)
+		{
+			input_mode = INPUT_MODE_CAMERA_PAN;
+		}
 	}
 }
 
