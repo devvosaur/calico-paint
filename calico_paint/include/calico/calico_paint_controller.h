@@ -25,6 +25,7 @@ public:
 	virtual void _process(double delta) override;
 	virtual void _unhandled_input(const Ref<InputEvent>& p_event) override;
 
+	Ref<Mesh> get_mesh() const { return active_mesh; }
 	void set_mesh(Ref<ArrayMesh> i_mesh);
 	void set_default_mesh(Ref<ArrayMesh> i_mesh);
 	Ref<ArrayMesh> get_default_mesh() const { return default_mesh; }
@@ -32,6 +33,7 @@ public:
 	void set_camera(Camera3D* i_camera);
 	void set_uv_texture_size(Vector2i i_uv_sz);
 	Vector2i get_uv_texture_size() const { return uv_texture_size; }
+	Ref<Texture2D> get_target_texture() const;
 	void set_mesh_instance(MeshInstance3D* i_instance);
 	MeshInstance3D* get_mesh_instance() const { return mesh_instance; }
 	virtual PackedStringArray _get_configuration_warnings() const override;

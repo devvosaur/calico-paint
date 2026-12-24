@@ -16,6 +16,8 @@ using namespace godot;
 
 namespace calico
 {
+
+constexpr static const char* MESH_CHANGED = "mesh_changed";
 CalicoPaintController::CalicoPaintController()
 {
 	stroke_builder.setup(1, 0.f);
@@ -280,6 +282,8 @@ void CalicoPaintController::set_mesh(Ref<ArrayMesh> i_mesh)
 	{
 		mesh_instance->set_mesh(active_mesh);
 	}
+	
+	emit_signal(MESH_CHANGED);
 }
 
 void CalicoPaintController::set_mesh_instance(MeshInstance3D* i_instance)
@@ -303,6 +307,11 @@ void CalicoPaintController::set_default_mesh(Ref<ArrayMesh> i_mesh)
 void CalicoPaintController::set_uv_texture_size(Vector2i i_uv_sz)
 {
 	uv_texture_size = i_uv_sz.max(Vector2i{ 0, 0 });
+}
+
+Ref<Texture2D> CalicoPaintController::get_target_texture() const
+{
+	return uv_texture;
 }
 
 void CalicoPaintController::set_camera(Camera3D* i_camera)
@@ -384,10 +393,12 @@ void CalicoPaintController::_bind_methods()
 	ClassDB::bind_method(D_METHOD("set_default_mesh", "i_mesh"), &CalicoPaintController::set_default_mesh);
 	ClassDB::bind_method(D_METHOD("get_default_mesh"), &CalicoPaintController::get_default_mesh);
 	ClassDB::bind_method(D_METHOD("set_mesh", "i_mesh"), &CalicoPaintController::set_mesh);
+	ClassDB::bind_method(D_METHOD("get_mesh"), &CalicoPaintController::get_mesh);
 	ClassDB::bind_method(D_METHOD("set_camera", "i_camer"), &CalicoPaintController::set_camera);
 	ClassDB::bind_method(D_METHOD("get_camera"), &CalicoPaintController::get_camera);
 	ClassDB::bind_method(D_METHOD("set_uv_texture_size", "i_uv_texture_size"), &CalicoPaintController::set_uv_texture_size);
 	ClassDB::bind_method(D_METHOD("get_uv_texture_size"), &CalicoPaintController::get_uv_texture_size);
+	ClassDB::bind_method(D_METHOD("get_target_texture"), &CalicoPaintController::get_target_texture);
 	ClassDB::bind_method(D_METHOD("set_mesh_instance", "i_instance"), &CalicoPaintController::set_mesh_instance);
 	ClassDB::bind_method(D_METHOD("get_mesh_instance"), &CalicoPaintController::get_mesh_instance);
 	
@@ -396,7 +407,7 @@ void CalicoPaintController::_bind_methods()
 	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2I, "uv_texture_size", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT), "set_uv_texture_size", "get_uv_texture_size");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "mesh_instance", PROPERTY_HINT_NODE_TYPE, "", PROPERTY_USAGE_DEFAULT, MeshInstance3D::get_class_static()), "set_mesh_instance", "get_mesh_instance");
 	
-
+	ADD_SIGNAL(MethodInfo(MESH_CHANGED));
 }
 
 PackedStringArray CalicoPaintController::_get_configuration_warnings() const
