@@ -16,6 +16,7 @@ namespace godot
 class RenderingDevice; 
 class Object;
 class RefCounted;
+class Resource;
 class Node;
 class Camera3D;
 class Viewport;
@@ -61,6 +62,7 @@ using godot::Basis;
 using godot::Projection;
 using godot::Object;
 using godot::RefCounted;
+using godot::Resource;
 using godot::Node;
 using godot::Camera3D;
 using godot::Viewport;

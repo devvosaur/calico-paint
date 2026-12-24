@@ -1,15 +1,15 @@
 #ifndef CALICO_CALICO_BRUSH_H
 #define CALICO_CALICO_BRUSH_H
-#include <godot_cpp/classes/ref_counted.hpp>
+#include <godot_cpp/classes/resource.hpp>
 #include "calico/godot_types.h"
 #include "calico/gpu_data.h"
 
 namespace calico
 {
 
-class CalicoBrush : public RefCounted
+class CalicoBrush : public Resource
 {
-	GDCLASS(CalicoBrush, RefCounted)
+	GDCLASS(CalicoBrush, Resource)
 public:
 	CalicoBrush();
 	~CalicoBrush();
@@ -19,6 +19,7 @@ public:
 	void set_size_pressure_weight(float i_weight);
 	void set_opacity_pressure_weight(float i_weight);
 	gpu::Brush data() const { return brush; }
+	void copy_from(const Ref<CalicoBrush>& i_preset);
 private:
 	static void _bind_methods();
 

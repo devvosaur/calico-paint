@@ -46,6 +46,10 @@ void CalicoBrush::set_modulate_color(godot::Color i_modulate_color)
 	brush.modulate_color.w = i_modulate_color.a;
 }
 
+void CalicoBrush::copy_from(const Ref<CalicoBrush>& i_preset)
+{
+	brush = i_preset->brush;
+}
 
 void CalicoBrush::_bind_methods()
 {
@@ -54,5 +58,6 @@ void CalicoBrush::_bind_methods()
 	ClassDB::bind_method(D_METHOD("set_modulate_color", "i_modulate_color"), &CalicoBrush::set_modulate_color);
 	ClassDB::bind_method(D_METHOD("set_size_pressure_weight", "i_weight"), &CalicoBrush::set_size_pressure_weight);
 	ClassDB::bind_method(D_METHOD("set_opacity_pressure_weight", "i_weight"), &CalicoBrush::set_opacity_pressure_weight);
+	ClassDB::bind_method(D_METHOD("copy_from", "i_preset"), &CalicoBrush::copy_from);
 }
 }
