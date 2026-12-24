@@ -1,0 +1,36 @@
+[gd_scene format=3 uid="uid://duyiegg5jk324"]
+
+[ext_resource type="Script" uid="uid://bveofurbmpuuj" path="res://app/ui/brush_view/brush_view.gd" id="1_dhn4o"]
+[ext_resource type="PackedScene" uid="uid://dfuhtxl0e77bu" path="res://app/ui/target_view/color_property_view.tscn" id="2_uxkq8"]
+[ext_resource type="PackedScene" uid="uid://dw5unipxuk0v0" path="res://app/ui/target_view/num_property_view.tscn" id="3_buqen"]
+
+[node name="BrushView" type="VBoxContainer" unique_id=2045712441]
+theme_override_constants/separation = 8
+script = ExtResource("1_dhn4o")
+
+[node name="Label" type="Label" parent="." unique_id=353331797]
+layout_mode = 2
+text = "BRUSH"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ModulateColorView" parent="." unique_id=784912113 instance=ExtResource("2_uxkq8")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="RadiusView" parent="." unique_id=751447667 instance=ExtResource("3_buqen")]
+unique_name_in_owner = true
+layout_mode = 2
+show_slider = false
+
+[node name="OpacityView" parent="." unique_id=700015444 instance=ExtResource("3_buqen")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="SizePressureView" parent="." unique_id=1536133858 instance=ExtResource("3_buqen")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="OpacityPressureView" parent="." unique_id=1336987479 instance=ExtResource("3_buqen")]
+unique_name_in_owner = true
+layout_mode = 2
