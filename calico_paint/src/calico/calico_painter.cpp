@@ -176,6 +176,10 @@ CalicoPainter::CalicoPainter()
 
 CalicoPainter::~CalicoPainter()
 {
+	// ok: dispatched on render thread internally
+	depth->set_texture_rd_rid(RID{});
+	work->set_texture_rd_rid(RID{});
+	overlay->set_texture_rd_rid(RID{});
 	RENDER_THREAD_DISPATCH([ptr = pimpl]() -> void { ptr->shutdown(); });
 }
 

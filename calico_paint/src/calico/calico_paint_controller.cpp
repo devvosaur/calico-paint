@@ -108,12 +108,21 @@ void CalicoPaintController::_process(double delta)
 	update_paint_session();
 }
 
-void CalicoPaintController::_exit_tree()
+void CalicoPaintController::_notification(int what)
 {
-	if (camera_viewport)
+	switch (what)
 	{
-		camera_viewport->disconnect("size_changed", callable_mp(this, &CalicoPaintController::viewport_resized));
+		case NOTIFICATION_PREDELETE:
+		{
+			cleanup();
+			return;
+		}
 	}
+}
+
+void CalicoPaintController::cleanup()
+{
+	// no need to unbind during deletion in godot
 	camera_viewport = nullptr;
 	viewport_container = nullptr;
 	paint_session = nullptr;
@@ -130,6 +139,7 @@ void CalicoPaintController::_exit_tree()
 		   ctx.texture_destroy(rid);
 	   }
 	);
+	
 	
 	initialized = false;
 }

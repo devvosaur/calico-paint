@@ -23,7 +23,6 @@ public:
 
 	virtual void _ready() override;
 	virtual void _process(double delta) override;
-	virtual void _exit_tree() override;
 	virtual void _unhandled_input(const Ref<InputEvent>& p_event) override;
 
 	void set_mesh(Ref<ArrayMesh> i_mesh);
@@ -37,6 +36,8 @@ public:
 	MeshInstance3D* get_mesh_instance() const { return mesh_instance; }
 	virtual PackedStringArray _get_configuration_warnings() const override;
 private:
+	void _notification(int what);
+	void cleanup();
 	void update_workspace_extent();
 	void viewport_resized();
 	void update_camera_data();
