@@ -13,6 +13,7 @@ namespace calico
 {
 using godot::StandardMaterial3D;
 class CalicoPainter;
+class CalicoBrush;
 
 class CalicoPaintController : public Node
 {
@@ -24,7 +25,8 @@ public:
 	virtual void _ready() override;
 	virtual void _process(double delta) override;
 	virtual void _unhandled_input(const Ref<InputEvent>& p_event) override;
-
+	
+	Ref<CalicoBrush> get_brush() const { return brush; }
 	Ref<Mesh> get_mesh() const { return active_mesh; }
 	void set_mesh(const Ref<ArrayMesh>& i_mesh);
 	void set_default_mesh(const Ref<ArrayMesh>& i_mesh);
@@ -64,6 +66,7 @@ private:
 	SubViewportContainer* viewport_container = nullptr;
 
 	Ref<CalicoPainter> paint_session = nullptr;
+	Ref<CalicoBrush> brush = nullptr;
 	Ref<Mesh> active_mesh = nullptr;
 	Ref<StandardMaterial3D> display_material = nullptr;
 	Vector2i workspace_extent = Vector2i{ 0, 0 };

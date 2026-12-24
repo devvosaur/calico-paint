@@ -1,6 +1,7 @@
 #include "calico/calico_paint_controller.h"
 #include "calico/calico_input_actions.h"
 #include "calico/calico_painter.h"
+#include "calico/calico_brush.h"
 #include <godot_cpp/classes/sub_viewport_container.hpp>
 #include <godot_cpp/classes/viewport.hpp>
 #include <godot_cpp/classes/window.hpp>
@@ -27,6 +28,10 @@ CalicoPaintController::CalicoPaintController()
 	display_material->set_cull_mode(BaseMaterial3D::CULL_BACK);
 	display_material->set_depth_draw_mode(BaseMaterial3D::DEPTH_DRAW_ALWAYS);
 	display_material->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, uv_texture);
+	
+	brush = memnew(CalicoBrush);
+	brush->set_radius(32.f);
+	
 }
 CalicoPaintController::~CalicoPaintController()
 {
@@ -37,8 +42,6 @@ void CalicoPaintController::_ready()
 	
 	// initialze paint session
 	paint_session = memnew(CalicoPainter);
-	// set default brush
-	paint_session->set_brush_data(gpu::Brush{ .radius = 32.f, .opacity = 1.f, .size_pressure = .95f, .opacity_pressure = 0.f, .modulate_color = gpu::vec4{.x = 1.f, .y = 1.f, .z = 1.f, .w = 1.f } });
 
 	ERR_FAIL_NULL_MSG(camera, "missing camera");
 	ERR_FAIL_COND(!camera->is_inside_tree());
@@ -214,6 +217,8 @@ void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
 	if (p_event->is_action_pressed(actions.paint))
 	{
 		input_mode = INPUT_MODE_PAINT;
+		// update brush before painting
+		paint_session->set_brush_data(brush->data());
 		Input::get_singleton()->set_use_accumulated_input(false); // read raw input from mouse/pen when painting
 		
 	}
@@ -394,6 +399,7 @@ void CalicoPaintController::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_default_mesh"), &CalicoPaintController::get_default_mesh);
 	ClassDB::bind_method(D_METHOD("set_mesh", "i_mesh"), &CalicoPaintController::set_mesh);
 	ClassDB::bind_method(D_METHOD("get_mesh"), &CalicoPaintController::get_mesh);
+	ClassDB::bind_method(D_METHOD("get_brush"), &CalicoPaintController::get_brush);
 	ClassDB::bind_method(D_METHOD("set_camera", "i_camer"), &CalicoPaintController::set_camera);
 	ClassDB::bind_method(D_METHOD("get_camera"), &CalicoPaintController::get_camera);
 	ClassDB::bind_method(D_METHOD("set_uv_texture_size", "i_uv_texture_size"), &CalicoPaintController::set_uv_texture_size);
