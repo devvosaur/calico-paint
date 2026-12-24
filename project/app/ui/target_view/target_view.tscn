@@ -1,0 +1,71 @@
+[gd_scene format=3 uid="uid://bx2u8s2pfi43q"]
+
+[ext_resource type="Script" uid="uid://bsxgvjvly4s47" path="res://app/ui/target_view/target_view.gd" id="1_cmra4"]
+[ext_resource type="Shader" uid="uid://b673x5he1f373" path="res://app/ui/target_view/uv_wire.gdshader" id="2_5uw0l"]
+
+[sub_resource type="LabelSettings" id="LabelSettings_mjuww"]
+font_size = 48
+
+[sub_resource type="PlaceholderTexture2D" id="PlaceholderTexture2D_mjuww"]
+
+[sub_resource type="PlaceholderTexture2D" id="PlaceholderTexture2D_abodc"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_5uw0l"]
+render_priority = 0
+shader = ExtResource("2_5uw0l")
+shader_parameter/line_color = Vector3(0.77, 0.77, 0.77)
+
+[sub_resource type="PlaceholderMesh" id="PlaceholderMesh_skewv"]
+
+[node name="TargetView" type="VBoxContainer" unique_id=1926762939]
+size_flags_horizontal = 3
+script = ExtResource("1_cmra4")
+
+[node name="Label" type="Label" parent="." unique_id=627919432]
+layout_mode = 2
+text = "[TARGET]"
+label_settings = SubResource("LabelSettings_mjuww")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="AspectRatioContainer" type="AspectRatioContainer" parent="." unique_id=2105966110]
+layout_mode = 2
+size_flags_vertical = 3
+stretch_mode = 0
+
+[node name="UVTexture" type="TextureRect" parent="AspectRatioContainer" unique_id=1112169349]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+texture = SubResource("PlaceholderTexture2D_mjuww")
+expand_mode = 4
+stretch_mode = 4
+
+[node name="WireTexture" type="TextureRect" parent="AspectRatioContainer/UVTexture" unique_id=1181393456]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = SubResource("PlaceholderTexture2D_abodc")
+expand_mode = 4
+stretch_mode = 4
+
+[node name="MeshUVViewport" type="SubViewport" parent="." unique_id=1557076105]
+unique_name_in_owner = true
+own_world_3d = true
+transparent_bg = true
+handle_input_locally = false
+gui_disable_input = true
+size = Vector2i(210, 210)
+render_target_update_mode = 1
+
+[node name="MeshInstance" type="MeshInstance3D" parent="MeshUVViewport" unique_id=462710170]
+unique_name_in_owner = true
+material_override = SubResource("ShaderMaterial_5uw0l")
+mesh = SubResource("PlaceholderMesh_skewv")
+
+[node name="Camera3D" type="Camera3D" parent="MeshUVViewport" unique_id=1997654052]
+current = true
