@@ -22,8 +22,6 @@ WindowSetup="*uid://ddi3lievf8ntm"
 
 window/size/viewport_width=1600
 window/size/viewport_height=900
-window/stretch/mode="canvas_items"
-window/stretch/aspect="expand"
 
 [input]
 
