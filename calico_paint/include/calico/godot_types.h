@@ -5,6 +5,7 @@
 #include <godot_cpp/variant/vector2i.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 #include <godot_cpp/variant/vector3.hpp>
+#include <godot_cpp/variant/color.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 #include <godot_cpp/variant/transform3d.hpp>
 #include <godot_cpp/variant/basis.hpp>
@@ -56,6 +57,7 @@ using godot::RenderingDevice;
 using godot::Vector2i;
 using godot::Vector2;
 using godot::Vector3;
+using godot::Color;
 using godot::Quaternion;
 using godot::Transform3D;
 using godot::Basis;

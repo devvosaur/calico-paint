@@ -46,6 +46,8 @@ void store_projection(const Projection& i_projection, float(&o_mat)[16]);
 String get_shader_path(const String& i_shader_name);
 
 uint32_t pack_snorm2x16(float x, float y);
+
+inline Color as_color(const vec4& v) { return Color{ v.x, v.y, v.z, v.w }; }
 }
 
 #endif // CALICO_GPU_DATA_H
