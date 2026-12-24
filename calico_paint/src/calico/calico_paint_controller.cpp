@@ -56,10 +56,12 @@ void CalicoPaintController::_ready()
 	viewport_container = cast_to<SubViewportContainer>(camera_viewport->get_parent());
 	if (viewport_container)
 	{
+		ERR_FAIL_COND_MSG(viewport_container->get_viewport() != get_viewport(), "painter and viewport controller must be in the same viewport");
 		// stretch is required to adapt to size changes for a viewport container
 		viewport_container->set_stretch(true);
 		viewport_container->set_stretch_shrink(1); // use 1: do not change resolution
 	}
+	ERR_FAIL_COND_MSG(!viewport_container && camera_viewport != get_viewport(), "if no subviewport, camera and painter must be in the same viewport");
 	
 	update_workspace_extent();
 	
@@ -98,6 +100,10 @@ void CalicoPaintController::_ready()
 
 void CalicoPaintController::_process(double delta)
 {
+	if (!initialized) [[unlikely]]
+	{
+		return;
+	}
 	// flush any pending strokes
 	update_paint_session();
 }
@@ -130,6 +136,11 @@ void CalicoPaintController::_exit_tree()
 
 void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
 {
+	if (!initialized) [[unlikely]]
+	{
+		return;
+	}
+	
 	// TODO: refactor. Maybe an array of actions accessed by input_mode? Actions = 2 functions : select() update() ?
 	const CalicoInputActions& actions = CalicoInputActions::get_default_actions();
 	if (input_mode == INPUT_MODE_PAINT)
@@ -144,7 +155,8 @@ void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
 		Ref<InputEventMouseMotion> mm_evt = p_event;
 		if (mm_evt.is_valid())
 		{
-			const Vector2 pos = mm_evt->get_position();// viewport_container->make_canvas_position_local(mm_evt->get_position());
+			// if there is a viewport container, convert input into its space
+			const Vector2 pos = viewport_container ? viewport_container->make_canvas_position_local(mm_evt->get_position()) : mm_evt->get_position();
 			stroke_builder.add_sample(pos, mm_evt->get_tilt(), mm_evt->get_pressure());
 		}
 		return;
