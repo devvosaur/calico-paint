@@ -20,12 +20,12 @@ public:
 	CalicoPainter();
 	~CalicoPainter();
 	
-	void set_mesh(Ref<ArrayMesh> i_mesh, int32_t i_surface = 0);
-	void set_target_texture(Ref<Texture2D> i_target);
+	void set_mesh(const Ref<ArrayMesh>& i_mesh, int32_t i_surface = 0);
+	void set_target_texture(const Ref<Texture2D>& i_target);
 	void set_workspace_size(Vector2i i_size);
 	void set_camera_data(const Transform3D& i_camera_transform, const Projection& i_projection);
 	void set_model_matrix(const Transform3D& i_model_transform);
-	bool set_brush_data(Ref<CalicoBrush> i_brush);
+	bool set_brush_data(const Ref<CalicoBrush>& i_brush);
 	void set_brush_data(gpu::Brush i_brush);
 	/*
 		Packed* Array should be passed by reference.Expected data : data should represent segments.This is a list of segment. 
@@ -41,7 +41,7 @@ public:
 	// flush data: accumulate stroke data into the stroke overlay, apply the strokes to the work texture
 	void flush();
 
-	static bool is_mesh_compatible(Ref<Mesh> i_mesh, uint32_t i_surface);
+	static bool is_mesh_compatible(const Ref<Mesh>& i_mesh, uint32_t i_surface);
 	
 	Ref<Texture2DRD> get_depth_texture() const;
 	Ref<Texture2DRD> get_work_texture() const;

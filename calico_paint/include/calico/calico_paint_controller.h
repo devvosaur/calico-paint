@@ -26,8 +26,8 @@ public:
 	virtual void _unhandled_input(const Ref<InputEvent>& p_event) override;
 
 	Ref<Mesh> get_mesh() const { return active_mesh; }
-	void set_mesh(Ref<ArrayMesh> i_mesh);
-	void set_default_mesh(Ref<ArrayMesh> i_mesh);
+	void set_mesh(const Ref<ArrayMesh>& i_mesh);
+	void set_default_mesh(const Ref<ArrayMesh>& i_mesh);
 	Ref<ArrayMesh> get_default_mesh() const { return default_mesh; }
 	Camera3D* get_camera() const { return camera; }
 	void set_camera(Camera3D* i_camera);

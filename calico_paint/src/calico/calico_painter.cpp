@@ -467,7 +467,7 @@ void CalicoPainter::PainterImpl::destroy_persistent_gpu_resources()
 }
 
 
-void CalicoPainter::set_mesh(Ref<ArrayMesh> i_mesh, int32_t i_surface /*= 0*/)
+void CalicoPainter::set_mesh(const Ref<ArrayMesh>& i_mesh, int32_t i_surface /*= 0*/)
 {
 	if (i_mesh.is_null())
 	{
@@ -494,7 +494,7 @@ void CalicoPainter::set_mesh(Ref<ArrayMesh> i_mesh, int32_t i_surface /*= 0*/)
 }
 
 
-void CalicoPainter::set_target_texture(Ref<Texture2D> i_target)
+void CalicoPainter::set_target_texture(const Ref<Texture2D>& i_target)
 {
 	RID texture = RID{};
 
@@ -717,7 +717,7 @@ void CalicoPainter::_bind_methods()
 	ClassDB::bind_method(D_METHOD("flush"), &CalicoPainter::flush);
 	ClassDB::bind_method(D_METHOD("set_camera_data", "i_camera_transform", "i_projection"), &CalicoPainter::set_camera_data);
 	ClassDB::bind_method(D_METHOD("set_model_matrix", "i_model_transform"), &CalicoPainter::set_model_matrix);
-	bool (CalicoPainter:: * set_brush_data_method)(Ref<CalicoBrush>) = &CalicoPainter::set_brush_data; // disambiguate between overloaded functions
+	bool (CalicoPainter:: * set_brush_data_method)(const Ref<CalicoBrush>&) = &CalicoPainter::set_brush_data; // disambiguate between overloaded functions
 	ClassDB::bind_method(D_METHOD("set_brush_data", "i_brush"), set_brush_data_method);
 	void (CalicoPainter:: * push_strokes_method)(PackedFloat32Array) = &CalicoPainter::push_strokes; // disambiguate between overloaded functions
 	ClassDB::bind_method(D_METHOD("push_strokes", "data"), push_strokes_method);
@@ -845,7 +845,7 @@ void CalicoPainter::PainterImpl::set_brush_data(gpu::Brush i_brush)
 }
 
 
-bool CalicoPainter::set_brush_data(Ref<CalicoBrush> i_brush)
+bool CalicoPainter::set_brush_data(const Ref<CalicoBrush>& i_brush)
 {
 	ERR_FAIL_COND_V(i_brush.is_null(), false);
 	set_brush_data(i_brush->data());
@@ -869,7 +869,7 @@ void CalicoPainter::flush()
 	);
 }
 
-bool CalicoPainter::is_mesh_compatible(Ref<Mesh> i_mesh, uint32_t i_surface)
+bool CalicoPainter::is_mesh_compatible(const Ref<Mesh>& i_mesh, uint32_t i_surface)
 {
 	Ref<ArrayMesh> array_mesh = i_mesh;
 	if (array_mesh.is_null())

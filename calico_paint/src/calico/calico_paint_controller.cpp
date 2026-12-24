@@ -262,7 +262,7 @@ void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
 	}
 }
 
-void CalicoPaintController::set_mesh(Ref<ArrayMesh> i_mesh)
+void CalicoPaintController::set_mesh(const Ref<ArrayMesh>& i_mesh)
 {
 	if (i_mesh == active_mesh)
 	{
@@ -295,7 +295,7 @@ void CalicoPaintController::set_mesh_instance(MeshInstance3D* i_instance)
 	}
 }
 
-void CalicoPaintController::set_default_mesh(Ref<ArrayMesh> i_mesh)
+void CalicoPaintController::set_default_mesh(const Ref<ArrayMesh>& i_mesh)
 {
 	default_mesh = nullptr;
 	if (CalicoPainter::is_mesh_compatible(i_mesh, 0))
