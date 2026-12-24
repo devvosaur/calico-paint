@@ -79,6 +79,7 @@ using godot::PackedInt32Array;
 using godot::PackedByteArray;
 using godot::PackedFloat32Array;
 using godot::PackedColorArray;
+using godot::PackedStringArray;
 using godot::String;
 using godot::StringName;
 using godot::ObjectID;

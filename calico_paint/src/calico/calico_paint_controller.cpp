@@ -2,6 +2,8 @@
 #include "calico/calico_input_actions.h"
 #include "calico/calico_painter.h"
 #include <godot_cpp/classes/sub_viewport_container.hpp>
+#include <godot_cpp/classes/viewport.hpp>
+#include <godot_cpp/classes/window.hpp>
 #include <godot_cpp/classes/camera3d.hpp>
 #include <godot_cpp/classes/input.hpp>
 #include <godot_cpp/classes/input_event_mouse_motion.hpp>
@@ -19,7 +21,7 @@ CalicoPaintController::CalicoPaintController()
 	stroke_builder.setup(1, 0.f);
 	uv_texture = memnew(Texture2DRD);
 	display_material = memnew(StandardMaterial3D);
-	display_material->set_shading_mode(BaseMaterial3D::SHADING_MODE_UNSHADED);
+	display_material->set_shading_mode(BaseMaterial3D::SHADING_MODE_PER_PIXEL);
 	display_material->set_cull_mode(BaseMaterial3D::CULL_BACK);
 	display_material->set_depth_draw_mode(BaseMaterial3D::DEPTH_DRAW_ALWAYS);
 	display_material->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, uv_texture);
@@ -29,17 +31,41 @@ CalicoPaintController::~CalicoPaintController()
 }
 void CalicoPaintController::_ready()
 {
-	
+	initialized = false;
 	
 	// initialze paint session
 	paint_session = memnew(CalicoPainter);
+	// set default brush
 	paint_session->set_brush_data(gpu::Brush{ .radius = 32.f, .opacity = 1.f, .size_pressure = .95f, .opacity_pressure = 0.f, .modulate_color = gpu::vec4{.x = 1.f, .y = 1.f, .z = 1.f, .w = 1.f } });
-	paint_session->set_workspace_size(workspace_extent);
-	if (mesh_instance)
+
+	ERR_FAIL_NULL_MSG(camera, "missing camera");
+	ERR_FAIL_COND(!camera->is_inside_tree());
+	
+	// setup camera
+	static const StringName size_changed_signal{ "size_changed" };
+	
+	camera->make_current();
+	Viewport* vp = camera->get_viewport();
+	Error err = vp->connect(size_changed_signal, callable_mp(this, &CalicoPaintController::viewport_resized));
+	ERR_FAIL_COND_MSG(err != OK, "failed to bind viewport size_changed()");
+	
+	// construct orbit
+	orbit = OrbitCamera{ camera->get_global_position(), mesh_instance ? mesh_instance->get_global_position() : Vector3{ 0.f, 0.f, 0.f } };
+	camera->set_global_transform(orbit.transform());
+	
+	// handle viewport / subviewport
+	viewport_container = cast_to<SubViewportContainer>(vp->get_parent());
+	if (viewport_container)
 	{
-		mesh_instance->set_material_override(display_material);
+		// stretch is required to adapt to size changes for a viewport container
+		viewport_container->set_stretch(true);
+		viewport_container->set_stretch_shrink(1); // use 1: do not change resolution
 	}
 	
+	update_workspace_extent();
+	
+	ERR_FAIL_NULL_MSG(mesh_instance, "missing mesh instance");
+	mesh_instance->set_material_override(display_material);
 	if (active_mesh.is_valid())
 	{
 		paint_session->set_mesh(active_mesh, 0);
@@ -50,6 +76,7 @@ void CalicoPaintController::_ready()
 	}
 	
 	
+	// create uv texture
 	RENDER_THREAD_DISPATCH(
 	   [uv_sz=uv_texture_size, uv_texture=uv_texture, painter=paint_session, display_material=display_material]()->void
 	   {
@@ -64,15 +91,10 @@ void CalicoPaintController::_ready()
 	   }
 	);
 	
-	// initialize orbit camera
-	if (camera)
-	{
-		orbit = OrbitCamera{ camera->get_global_position(), mesh_instance ? mesh_instance->get_global_position() : Vector3{ 0.f, 0.f, 0.f } };
-		camera->set_global_transform(orbit.transform());
-	}
-	
+	// send camera update
 	update_camera_data();
 	
+	initialized = true;
 }
 
 void CalicoPaintController::_process(double delta)
@@ -88,7 +110,7 @@ void CalicoPaintController::_exit_tree()
 	input_mode = INPUT_MODE_NONE;
 	
 	RENDER_THREAD_DISPATCH(
-	   [uv_texture=uv_texture, painter=paint_session]()->void
+	   [uv_texture=uv_texture]()->void
 	   {
 		   RDContext ctx;
 		   ctx.rd = RenderingServer::get_singleton()->get_rendering_device();
@@ -101,7 +123,7 @@ void CalicoPaintController::_exit_tree()
 
 void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
 {
-	// TODO: refactor. Maybe an array of actions accessed by input_mode? Actions = 2 functions : select() update() ? 
+	// TODO: refactor. Maybe an array of actions accessed by input_mode? Actions = 2 functions : select() update() ?
 	const CalicoInputActions& actions = CalicoInputActions::get_default_actions();
 	if (input_mode == INPUT_MODE_PAINT)
 	{
@@ -115,7 +137,8 @@ void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
 		Ref<InputEventMouseMotion> mm_evt = p_event;
 		if (mm_evt.is_valid())
 		{
-			stroke_builder.add_sample(mm_evt->get_position(), mm_evt->get_tilt(), mm_evt->get_pressure());
+			const Vector2 pos = mm_evt->get_position();// viewport_container->make_canvas_position_local(mm_evt->get_position());
+			stroke_builder.add_sample(pos, mm_evt->get_tilt(), mm_evt->get_pressure());
 		}
 		return;
 	}
@@ -266,55 +289,44 @@ void CalicoPaintController::update_camera_data()
 	}
 }
 
-void CalicoPaintController::set_viewport_container(SubViewportContainer* i_viewport_container)
-{
-	static const StringName resized_signal{ "resized" };
-	if (viewport_container != i_viewport_container)
-	{
-		if (viewport_container)
-		{
-			viewport_container->disconnect(resized_signal, callable_mp(this, &CalicoPaintController::viewport_container_resized));
-		}
-	}
-	viewport_container = i_viewport_container;
-	if (viewport_container)
-	{
-		Error err = viewport_container->connect(resized_signal, callable_mp(this, &CalicoPaintController::viewport_container_resized));
-		ERR_FAIL_COND_MSG(err != OK, "could not connect to viewport container resized() signal");
-		viewport_container->set_stretch(true);
-		viewport_container->set_stretch_shrink(1);
-	}
-	set_workspace_extent(calculate_workspace_extent_from_container(viewport_container));
 
-}
-
-void CalicoPaintController::viewport_container_resized()
+void CalicoPaintController::viewport_resized()
 {
 	// TODO: maybe do not recreate at each resize but only when resizing stops for a few ms (i.e. it is stable)?
-	set_workspace_extent(calculate_workspace_extent_from_container(viewport_container));
+	update_workspace_extent();
+	// update camera data
+	if (camera)
+	{
+		update_camera_data();
+	}
 }
 
-Vector2i CalicoPaintController::calculate_workspace_extent_from_container(const SubViewportContainer* i_viewport_container)
+ void CalicoPaintController::update_workspace_extent()
 {
-    if (i_viewport_container)
-	{
-		return i_viewport_container->get_size();
-	}
-	return Vector2i{ 0, 0 };
+	 Vector2i size{ 0, 0 };
+	 if (viewport_container)
+	 {
+		 size = viewport_container->get_size();
+	 }
+	 else if (camera && camera->is_inside_tree())
+	 {
+		 Viewport* vp = camera->get_viewport();
+		 if (Window* wnd = cast_to<Window>(vp))
+		 {
+			 size = wnd->get_size();
+		 }
+	 }
+	 
+	 if (size != workspace_extent)
+	 {
+		 workspace_extent = size;
+		 if (paint_session.is_valid())
+		 {
+			 paint_session->set_workspace_size(workspace_extent);
+		 }
+	 }
 }
 
-void CalicoPaintController::set_workspace_extent(Vector2i i_extent)
-{
-	if (workspace_extent == i_extent)
-	{
-		return;
-	}
-	workspace_extent = i_extent;
-	if (paint_session.is_valid())
-	{
-		paint_session->set_workspace_size(workspace_extent);
-	}
-}
 
 void CalicoPaintController::update_paint_session(bool commit /*= false*/)
 {
@@ -346,8 +358,6 @@ void CalicoPaintController::_bind_methods()
 	ClassDB::bind_method(D_METHOD("set_mesh", "i_mesh"), &CalicoPaintController::set_mesh);
 	ClassDB::bind_method(D_METHOD("set_camera", "i_camer"), &CalicoPaintController::set_camera);
 	ClassDB::bind_method(D_METHOD("get_camera"), &CalicoPaintController::get_camera);
-	ClassDB::bind_method(D_METHOD("set_viewport_container", "i_viewport_container"), &CalicoPaintController::set_viewport_container);
-	ClassDB::bind_method(D_METHOD("get_viewport_container"), &CalicoPaintController::get_viewport_container);
 	ClassDB::bind_method(D_METHOD("set_uv_texture_size", "i_uv_texture_size"), &CalicoPaintController::set_uv_texture_size);
 	ClassDB::bind_method(D_METHOD("get_uv_texture_size"), &CalicoPaintController::get_uv_texture_size);
 	ClassDB::bind_method(D_METHOD("set_mesh_instance", "i_instance"), &CalicoPaintController::set_mesh_instance);
@@ -355,11 +365,36 @@ void CalicoPaintController::_bind_methods()
 	
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "default_mesh", PROPERTY_HINT_RESOURCE_TYPE, ArrayMesh::get_class_static(), PROPERTY_USAGE_DEFAULT), "set_default_mesh", "get_default_mesh");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "camera", PROPERTY_HINT_NODE_TYPE, "", PROPERTY_USAGE_DEFAULT, Camera3D::get_class_static()), "set_camera", "get_camera");
-	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "viewport_container", PROPERTY_HINT_NODE_TYPE, "", PROPERTY_USAGE_DEFAULT, SubViewportContainer::get_class_static()), "set_viewport_container", "get_viewport_container");
 	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2I, "uv_texture_size", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT), "set_uv_texture_size", "get_uv_texture_size");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "mesh_instance", PROPERTY_HINT_NODE_TYPE, "", PROPERTY_USAGE_DEFAULT, MeshInstance3D::get_class_static()), "set_mesh_instance", "get_mesh_instance");
 	
 
 }
+
+PackedStringArray CalicoPaintController::_get_configuration_warnings() const
+{
+	PackedStringArray warnings{};
+	if (!mesh_instance)
+	{
+		warnings.push_back("missing mesh instance");
+	}
+	if (!camera)
+	{
+		warnings.push_back("missing camera");
+	}
+	else
+	{
+		if (camera->is_inside_tree())
+		{
+			Viewport* vp = camera->get_viewport();
+			if (mesh_instance && mesh_instance->is_inside_tree() && vp != mesh_instance->get_viewport())
+			{
+				warnings.push_back("mesh instance and camera must be in the same viewport");
+			}
+		}
+	}
+	return warnings;
+}
+
 
 }

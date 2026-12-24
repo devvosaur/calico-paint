@@ -30,17 +30,15 @@ public:
 	void set_default_mesh(Ref<ArrayMesh> i_mesh);
 	Ref<ArrayMesh> get_default_mesh() const { return default_mesh; }
 	Camera3D* get_camera() const { return camera; }
-	SubViewportContainer* get_viewport_container() const { return viewport_container; }
 	void set_camera(Camera3D* i_camera);
-	void set_viewport_container(SubViewportContainer* i_viewport_container);
 	void set_uv_texture_size(Vector2i i_uv_sz);
 	Vector2i get_uv_texture_size() const { return uv_texture_size; }
 	void set_mesh_instance(MeshInstance3D* i_instance);
 	MeshInstance3D* get_mesh_instance() const { return mesh_instance; }
+	virtual PackedStringArray _get_configuration_warnings() const override;
 private:
-	void viewport_container_resized();
-	static Vector2i calculate_workspace_extent_from_container(const SubViewportContainer* i_viewport_container);
-	void set_workspace_extent(Vector2i i_extent);
+	void update_workspace_extent();
+	void viewport_resized();
 	void update_camera_data();
 	void update_paint_session(bool commit = false);
 	void request_commit();
@@ -56,10 +54,10 @@ private:
 
 	Ref<ArrayMesh> default_mesh = nullptr;
 	Camera3D* camera = nullptr;
-	SubViewportContainer* viewport_container = nullptr;
 	MeshInstance3D* mesh_instance = nullptr;
 	Vector2i uv_texture_size = Vector2i{ 2048, 2048 };
 	Ref<Texture2DRD> uv_texture = nullptr;
+	SubViewportContainer* viewport_container = nullptr;
 
 	Ref<CalicoPainter> paint_session = nullptr;
 	Ref<Mesh> active_mesh = nullptr;
@@ -71,6 +69,8 @@ private:
 	OrbitCamera orbit = OrbitCamera{};
 	
 	InputMode input_mode = INPUT_MODE_NONE;
+	
+	bool initialized = false;
 	
 };
 }
