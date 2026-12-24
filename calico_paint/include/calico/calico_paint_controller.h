@@ -57,6 +57,7 @@ private:
 	MeshInstance3D* mesh_instance = nullptr;
 	Vector2i uv_texture_size = Vector2i{ 2048, 2048 };
 	Ref<Texture2DRD> uv_texture = nullptr;
+	Viewport* camera_viewport = nullptr;
 	SubViewportContainer* viewport_container = nullptr;
 
 	Ref<CalicoPainter> paint_session = nullptr;

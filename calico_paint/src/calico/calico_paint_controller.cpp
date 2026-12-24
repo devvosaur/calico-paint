@@ -42,11 +42,10 @@ void CalicoPaintController::_ready()
 	ERR_FAIL_COND(!camera->is_inside_tree());
 	
 	// setup camera
-	static const StringName size_changed_signal{ "size_changed" };
 	
 	camera->make_current();
-	Viewport* vp = camera->get_viewport();
-	Error err = vp->connect(size_changed_signal, callable_mp(this, &CalicoPaintController::viewport_resized));
+	camera_viewport = camera->get_viewport();
+	Error err = camera_viewport->connect("size_changed", callable_mp(this, &CalicoPaintController::viewport_resized));
 	ERR_FAIL_COND_MSG(err != OK, "failed to bind viewport size_changed()");
 	
 	// construct orbit
@@ -54,7 +53,7 @@ void CalicoPaintController::_ready()
 	camera->set_global_transform(orbit.transform());
 	
 	// handle viewport / subviewport
-	viewport_container = cast_to<SubViewportContainer>(vp->get_parent());
+	viewport_container = cast_to<SubViewportContainer>(camera_viewport->get_parent());
 	if (viewport_container)
 	{
 		// stretch is required to adapt to size changes for a viewport container
@@ -105,6 +104,12 @@ void CalicoPaintController::_process(double delta)
 
 void CalicoPaintController::_exit_tree()
 {
+	if (camera_viewport)
+	{
+		camera_viewport->disconnect("size_changed", callable_mp(this, &CalicoPaintController::viewport_resized));
+	}
+	camera_viewport = nullptr;
+	viewport_container = nullptr;
 	paint_session = nullptr;
 	active_mesh = nullptr;
 	input_mode = INPUT_MODE_NONE;
@@ -115,10 +120,12 @@ void CalicoPaintController::_exit_tree()
 		   RDContext ctx;
 		   ctx.rd = RenderingServer::get_singleton()->get_rendering_device();
 		   RID rid = uv_texture->get_texture_rd_rid();
-		   ctx.texture_destroy(rid);
 		   uv_texture->set_texture_rd_rid(RID{});
+		   ctx.texture_destroy(rid);
 	   }
 	);
+	
+	initialized = false;
 }
 
 void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
@@ -308,10 +315,9 @@ void CalicoPaintController::viewport_resized()
 	 {
 		 size = viewport_container->get_size();
 	 }
-	 else if (camera && camera->is_inside_tree())
+	 else if (camera_viewport)
 	 {
-		 Viewport* vp = camera->get_viewport();
-		 if (Window* wnd = cast_to<Window>(vp))
+		 if (Window* wnd = cast_to<Window>(camera_viewport))
 		 {
 			 size = wnd->get_size();
 		 }
