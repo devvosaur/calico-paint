@@ -13,16 +13,20 @@ using namespace godot;
 namespace calico
 {
 
-bool RDContext::uniform_set_create(TypedArray<Ref<RDUniform>> uniforms, RID shader, uint32_t set_idx, RID& o_set, const String* res_name)
+bool RDContext::uniform_set_create(TypedArray<Ref<RDUniform>> uniforms, RID shader, uint32_t set_idx, RID& o_set, const String* res_name /*= nullptr*/)
 {
 	uniform_set_destroy(o_set);
 	ERR_FAIL_COND_V(!shader.is_valid(), false);
 	o_set = rd->uniform_set_create(uniforms, shader, set_idx);
 	ERR_FAIL_COND_V(!rd->uniform_set_is_valid(o_set), false);
+	if (res_name)
+	{
+		rd->set_resource_name(o_set, *res_name);
+	}
 	return true;
 }
 
-RID RDContext::create_texture2d(RenderingDevice::DataFormat fmt, Vector2i size, BitField<RenderingDevice::TextureUsageBits> usage, bool discardable /*= false*/)
+RID RDContext::create_texture2d(RenderingDevice::DataFormat fmt, Vector2i size, BitField<RenderingDevice::TextureUsageBits> usage, const String* res_name /*= nullptr*/)
 {
 	ERR_FAIL_COND_V(size.x <= 0 || size.y <= 0, RID{});
 		
@@ -37,11 +41,15 @@ RID RDContext::create_texture2d(RenderingDevice::DataFormat fmt, Vector2i size, 
 	data->set_width(size.x);
 	data->set_height(size.y);
 	data->set_format(fmt);
-	data->set_is_discardable(discardable);
+	data->set_is_discardable(false);
 	data->set_texture_type(RenderingDevice::TEXTURE_TYPE_2D);
 	data->set_usage_bits(usage);
-
-	return rd->texture_create(data, memnew(RDTextureView));
+	RID res = rd->texture_create(data, memnew(RDTextureView));
+	if (rd->texture_is_valid(res) && res_name)
+	{
+		rd->set_resource_name(res, *res_name);
+	}
+	return res;
 }
 
 
@@ -50,7 +58,10 @@ void RDContext::draw_pass(Pass& pass, const DrawPassParams& draw_params)
 	rd->draw_command_begin_label(pass.name, Color{ 1.f, 1.f, 1.f, 1.f });
 	int64_t list = rd->draw_list_begin(draw_params.framebuffer, draw_params.flags, draw_params.clear_colors, draw_params.depth_clear_color);
 	rd->draw_list_bind_render_pipeline(list, pass.pso.pipeline);
-	rd->draw_list_bind_uniform_set(list, pass.uset, pass.set_idx);
+	if (pass.set_idx != INVALID_SET)
+	{
+		rd->draw_list_bind_uniform_set(list, pass.uset, pass.set_idx);
+	}
 	if (!draw_params.push_constants.is_empty())
 	{
 		rd->draw_list_set_push_constant(list, draw_params.push_constants, (uint32_t)draw_params.push_constants.size());
@@ -73,7 +84,10 @@ void RDContext::compute_pass(Pass& pass, const ComputePassParams& compute_params
 	rd->draw_command_begin_label(pass.name, Color{ 1.f, 1.f, 1.f, 1.f });
 	int64_t list = rd->compute_list_begin();
 	rd->compute_list_bind_compute_pipeline(list, pass.pso.pipeline);
-	rd->compute_list_bind_uniform_set(list, pass.uset, pass.set_idx);
+	if (pass.set_idx != INVALID_SET)
+	{
+		rd->compute_list_bind_uniform_set(list, pass.uset, pass.set_idx);
+	}
 	if (!compute_params.push_constants.is_empty())
 	{
 		rd->compute_list_set_push_constant(list, compute_params.push_constants, (uint32_t)compute_params.push_constants.size());

@@ -42,4 +42,11 @@ struct Brush
     vec4 modulate_color;
 };
 
+
+struct DilationMapInfo
+{
+    uint dilation_radius; // radius for the dilation map. The kernel size is dilation_radius * 2 + 1
+    uint _pad[3];
+};
+
 #endif // CALICO_SHADER_STRUCTS

@@ -21,6 +21,7 @@ void main()
 
 #include "res://addons/calico_paint/shaders/rd/shader_data_model"
 #include "res://addons/calico_paint/shaders/rd/shader_structs"
+#include "res://addons/calico_paint/shaders/rd/shader_defs"
 
 layout(set=SET_ID, binding=BIND_LIN_SAMPLER) uniform sampler lin_sampler;
 
@@ -33,11 +34,12 @@ layout(set=SET_ID, binding=BIND_SRC_TEX) uniform texture2D src_texture;
 
 layout(set=SET_ID, binding=BIND_STAMP_UV_TEX) uniform texture2D stamp_uv_texture;
 
+layout(set=SET_ID, binding=BIND_UV_DILATION_MAP_IMG, UV_DILATION_MAP_FMT) uniform iimage2D uv_dilation_map;
+
 
 layout(location=0) in vec2 uv;
 layout(location=0) out vec4 out_color;
 
-#define EPSILON 1e-4f
 
 // from https://en.wikipedia.org/wiki/Alpha_compositing
 vec4 alpha_composite_a_over_b(vec3 c_a, vec3 c_b, float alpha_a, float alpha_b)
@@ -53,8 +55,17 @@ vec4 alpha_composite_a_over_b(vec3 c_a, vec3 c_b, float alpha_a, float alpha_b)
 
 void main()
 {
-    vec4 src = textureLod(sampler2D(src_texture, lin_sampler), uv, 0.f);
-    float brush_strength = textureLod(sampler2D(stamp_uv_texture, lin_sampler), uv, 0.f).r;
+    vec2 dilation_uv = uv;
+    ivec2 offset = imageLoad(uv_dilation_map, ivec2(gl_FragCoord.xy)).rg;
+    if (offset.x != INVALID_OFFSET_I8 && offset.y != INVALID_OFFSET_I8)
+    {
+        // move the uv to the nearest island texel
+        vec2 delta_uv = vec2(offset) / vec2(imageSize(uv_dilation_map));
+        dilation_uv += delta_uv;
+    }
+
+    vec4 src = textureLod(sampler2D(src_texture, lin_sampler), dilation_uv, 0.f);
+    float brush_strength = textureLod(sampler2D(stamp_uv_texture, lin_sampler), dilation_uv, 0.f).r;
     vec4 brush_color = vec4(brush.modulate_color.rgb, brush.modulate_color.a * brush_strength);
 
     out_color = alpha_composite_a_over_b(brush_color.rgb, src.rgb, brush_color.a, src.a);

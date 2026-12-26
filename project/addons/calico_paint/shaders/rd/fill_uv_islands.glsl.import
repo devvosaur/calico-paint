@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cuaragpmqvuj1"
+path="res://.godot/imported/fill_uv_islands.glsl-359bdc8cf508aa4a304950998ac9cc63.res"
+
+[deps]
+
+source_file="res://addons/calico_paint/shaders/rd/fill_uv_islands.glsl"
+dest_files=["res://.godot/imported/fill_uv_islands.glsl-359bdc8cf508aa4a304950998ac9cc63.res"]
+
+[params]
+

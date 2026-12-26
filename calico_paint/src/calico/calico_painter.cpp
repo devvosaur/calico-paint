@@ -16,6 +16,7 @@
 #include "calico/rd_context.h"
 #include "shader_data_model"
 
+
 using namespace godot;
 
 
@@ -26,6 +27,10 @@ constexpr RenderingDevice::DataFormat DEPTH_FORMAT = RenderingDevice::DATA_FORMA
 static const BitField<RenderingDevice::TextureUsageBits> DEPTH_USAGE = RenderingDevice::TEXTURE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT;
 constexpr RenderingDevice::DataFormat STROKE_FORMAT = RenderingDevice::DATA_FORMAT_R16_UNORM;
 static const BitField<RenderingDevice::TextureUsageBits> STROKE_STAMP_USAGE = RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT;
+constexpr RenderingDevice::DataFormat UV_ISLAND_FORMAT = RenderingDevice::DATA_FORMAT_R8_UNORM;
+static const BitField<RenderingDevice::TextureUsageBits> UV_ISLAND_MASK_USAGE = RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_STORAGE_BIT;
+constexpr RenderingDevice::DataFormat UV_DILATION_MAP_FORMAT = RenderingDevice::DATA_FORMAT_R8G8_SINT;
+static const BitField<RenderingDevice::TextureUsageBits> UV_DILATION_MAP_USAGE = RenderingDevice::TEXTURE_USAGE_STORAGE_BIT;
 constexpr RenderingDevice::TextureSamples SAMPLE_COUNT = RenderingDevice::TEXTURE_SAMPLES_1;
 static constexpr uint32_t GPU_STROKE_BUFFER_SIZE = 1U << 18; // 256kB
 
@@ -86,6 +91,7 @@ private:
 	void run_accumulate_pass();
 	void run_stamp_uv_pass();
 	void run_apply_pass();
+	void build_dilation_map();
 
 	void destroy_workspace_gpu_resources();
 	void destroy_persistent_gpu_resources();
@@ -108,6 +114,7 @@ private:
 
 	enum FramebufferID : unsigned int
 	{
+		FB_UV_ISLANDS, // fill uv island
 		FB_DEPTH, // calculate depth
 		FB_STAMP, // world to UV space, using depth
 		FB_APPLY, // apply changes to the target
@@ -127,12 +134,12 @@ private:
 	RID depth_texture = RID{};
 	RID stroke_overlay_texture = RID{}; // may be removed if we pass the stroke data directly into the stamp pass
 	// UV space
+	RID dilation_map_texture = RID{};
 	RID stroke_uv_texture = RID{};
 	RID target_texture = RID{}; // non-owned. Target texture in which we will write the accumulated UV data
 	RID work_texture = RID{}; // texture used to apply brushes to the target textures. The result is then copied from this to target texture
 
 	// resources
-	mutable std::mutex resource_mutex;
 	gpu::Scene scene = {};
 	gpu::Brush brush = {};
 	gpu::StrokeBatchInfo stroke_batch = {};
@@ -140,6 +147,7 @@ private:
 	// dirty flags
 	bool scene_buf_dirty = true;
 	bool brush_buf_dirty = true;
+	bool needs_dilation_map = true;
 
 	// buffers
 	RID scene_buffer = RID{};
@@ -148,6 +156,8 @@ private:
 
 	enum PassID : unsigned int
 	{
+		PASS_FILL_UV_ISLANDS,
+		PASS_BUILD_DILATION_MAP,
 		PASS_DEPTH_PREPASS,
 		PASS_WORKSPACE_ACCUMULATE,
 		PASS_STAMP_UV,
@@ -211,10 +221,12 @@ void CalicoPainter::PainterImpl::initialize()
 		AttachmentInfo a_info{ .fmt = DEPTH_FORMAT , .samples = SAMPLE_COUNT, .usage = DEPTH_USAGE };
 		framebuffers[FB_DEPTH].fmt = ctx.framebuffer_fmt_create(&a_info, 1);
 		ERR_FAIL_COND(framebuffers[FB_DEPTH].fmt < 0);
+		a_info = AttachmentInfo{ .fmt = UV_ISLAND_FORMAT, .samples = SAMPLE_COUNT, .usage = UV_ISLAND_MASK_USAGE };
+		framebuffers[FB_UV_ISLANDS].fmt = ctx.framebuffer_fmt_create(&a_info, 1);
+		ERR_FAIL_COND(framebuffers[FB_UV_ISLANDS].fmt < 0);
 		a_info = AttachmentInfo{ .fmt = STROKE_FORMAT, .samples = SAMPLE_COUNT, .usage = STROKE_STAMP_USAGE };
 		framebuffers[FB_STAMP].fmt = ctx.framebuffer_fmt_create(&a_info, 1);
 		ERR_FAIL_COND(framebuffers[FB_STAMP].fmt < 0);
-		
 	}
 	
 	{
@@ -256,7 +268,39 @@ void CalicoPainter::PainterImpl::initialize()
 
 		vertex_fmt = ctx.rd->vertex_format_create(vertex_attributes);
 	}
-	
+
+	{
+		// load fill_uv_islands
+		Pass& pass = passes[PASS_FILL_UV_ISLANDS];
+		pass.set_idx = INVALID_SET;
+		pass.name = "FILL UV ISLANDS";
+		Ref<RDShaderFile> sh_file = loader->load(gpu::get_shader_path("fill_uv_islands"));
+		ERR_FAIL_COND(sh_file.is_null());
+		pass.pso = ctx.render_pipeline_create(RenderPipelineCreateInfo{
+			.spv = sh_file->get_spirv(),
+			.framebuffer_fmt = framebuffers[FB_UV_ISLANDS].fmt,
+			.vertex_fmt = vertex_fmt,
+			.samples = RenderingDevice::TEXTURE_SAMPLES_1,
+			.cull_mode = RenderingDevice::POLYGON_CULL_DISABLED,
+			.primitive_type = RenderingDevice::RENDER_PRIMITIVE_TRIANGLES,
+			.depth_test = false,
+			.depth_write = false,
+			.color_attachment_count = 1
+			});
+		ERR_FAIL_COND(!pass.pso.is_valid());
+	}
+
+	{
+		// load dilation map
+		Pass& pass = passes[PASS_BUILD_DILATION_MAP];
+		pass.set_idx = SET_ID;
+		pass.name = "BUILD DILATION MAP";
+		Ref<RDShaderFile> sh_file = loader->load(gpu::get_shader_path("build_dilation_map"));
+		ERR_FAIL_COND(sh_file.is_null());
+		pass.pso = ctx.compute_pipeline_create(sh_file->get_spirv());
+		ERR_FAIL_COND(!pass.pso.is_valid());
+	}
+
 	{
 		// load depth
 		Pass& depth_prepass = passes[PASS_DEPTH_PREPASS];
@@ -375,6 +419,7 @@ void CalicoPainter::PainterImpl::destroy_uvspace_gpu_resources(bool keep_pso /*=
 	ctx.framebuffer_destroy(framebuffers[FB_STAMP].framebuffer);
 	ctx.texture_destroy(work_texture);
 	ctx.texture_destroy(stroke_uv_texture);
+	ctx.texture_destroy(dilation_map_texture);
 	target_texture = RID{}; // not owned
 	uv_space_size = Vector2i{ 0, 0 };
 }
@@ -441,7 +486,8 @@ void CalicoPainter::PainterImpl::create_apply_pass_set()
 			u_sampler(lin_sampler, BIND_LIN_SAMPLER),
 			u_ssbo(brush_buffer, BIND_BRUSH_DATA),
 			u_texture(target_texture, BIND_SRC_TEX),
-			u_texture(stroke_uv_texture, BIND_STAMP_UV_TEX)
+			u_texture(stroke_uv_texture, BIND_STAMP_UV_TEX),
+			u_image(dilation_map_texture, BIND_UV_DILATION_MAP_IMG)
 		}
 		, pass.pso.shader, pass.set_idx, pass.uset
 	);
@@ -615,10 +661,16 @@ void CalicoPainter::PainterImpl::set_target_texture(RID i_rs_texture)
 	}
 	
 
-	work_texture = ctx.create_texture2d(fmt, size, work_usage);
+	static const String work_texture_name{ "WORK TEXTURE" };
+	static const String stroke_uv_texture_name{ "STROKE UV" };
+	static const String dilation_map_texture_name{ "DILATION MAP" };
+
+	work_texture = ctx.create_texture2d(fmt, size, work_usage, &work_texture_name);
 	ERR_FAIL_COND_MSG(!ctx.rd->texture_is_valid(work_texture), "failed to create work texture");
-	stroke_uv_texture = ctx.create_texture2d(STROKE_FORMAT, size, STROKE_STAMP_USAGE);
+	stroke_uv_texture = ctx.create_texture2d(STROKE_FORMAT, size, STROKE_STAMP_USAGE, &stroke_uv_texture_name);
 	ERR_FAIL_COND_MSG(!ctx.rd->texture_is_valid(stroke_uv_texture), "failed to create stroke uv texture");
+	dilation_map_texture = ctx.create_texture2d(UV_DILATION_MAP_FORMAT, size, UV_DILATION_MAP_USAGE, &dilation_map_texture_name);
+	ERR_FAIL_COND_MSG(!ctx.rd->texture_is_valid(dilation_map_texture), "failed to create dilation map texture");
 	// stroke uv texture should never fail: we validated the format in _rt_init()
 	uv_space_size = size;
 	target_texture = tmp_target;
@@ -641,6 +693,8 @@ void CalicoPainter::PainterImpl::set_target_texture(RID i_rs_texture)
 	scene.uv_space_size.x = uv_space_size.x;
 	scene.uv_space_size.y = uv_space_size.y;
 	scene_buf_dirty = true;
+
+	needs_dilation_map = true;
 }
 
 
@@ -675,6 +729,8 @@ void CalicoPainter::PainterImpl::set_mesh(PackedVector3Array vertices, PackedVec
 	
 	mesh.vertex_array = ctx.rd->vertex_array_create(vert_count, vertex_fmt, mesh.vertex_buffers);
 	mesh.vertex_fmt = vertex_fmt;
+
+	needs_dilation_map = true;
 }
 
 void CalicoPainter::PainterImpl::set_workspace_size(Vector2i i_size)
@@ -694,9 +750,11 @@ void CalicoPainter::PainterImpl::set_workspace_size(Vector2i i_size)
 	}
 	ERR_FAIL_COND(i_size.x < 0 || i_size.y < 0);
 
-	depth_texture = ctx.create_texture2d(DEPTH_FORMAT, workspace_size, DEPTH_USAGE, false);
+	static const String depth_texture_name{ "DEPTH TEXTURE" };
+	static const String stroke_overlay_texture_name{ "STROKE OVERLAY" };
+	depth_texture = ctx.create_texture2d(DEPTH_FORMAT, workspace_size, DEPTH_USAGE, &depth_texture_name);
 	ERR_FAIL_COND(!ctx.rd->texture_is_valid(depth_texture));
-	stroke_overlay_texture = ctx.create_texture2d(STROKE_FORMAT, workspace_size, RenderingDevice::TEXTURE_USAGE_STORAGE_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT);
+	stroke_overlay_texture = ctx.create_texture2d(STROKE_FORMAT, workspace_size, RenderingDevice::TEXTURE_USAGE_STORAGE_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT, &stroke_overlay_texture_name);
 	ERR_FAIL_COND(!ctx.rd->texture_is_valid(stroke_overlay_texture));
 	// now create FB_DEPTH framebuffer
 	framebuffers[FB_DEPTH].framebuffer = ctx.rd->framebuffer_create({ depth_texture }, framebuffers[FB_DEPTH].fmt);
@@ -915,7 +973,6 @@ void CalicoPainter::PainterImpl::flush()
 {
 	ERR_FAIL_COND(!ctx.rd->texture_is_valid(target_texture) || !ctx.rd->texture_is_valid(depth_texture) || !mesh.is_valid());
 	
-
 	bool needs_depth = scene_buf_dirty;
 	if (scene_buf_dirty)
 	{
@@ -925,6 +982,13 @@ void CalicoPainter::PainterImpl::flush()
 	{
 		update_brush_buffer();
 	}
+
+	if (needs_dilation_map)
+	{
+		build_dilation_map();
+		needs_dilation_map = false;
+	}
+
 
 	if (needs_depth)
 	{
@@ -1132,6 +1196,56 @@ void CalicoPainter::PainterImpl::run_apply_pass()
 			.mesh = nullptr
 		}
 	);
+}
+
+void CalicoPainter::PainterImpl::build_dilation_map()
+{
+	// create temporary texture and draw the island mask
+	static const String uv_island_mask_texture_name{ "[TMP] UV ISLAND MASK" };
+	RID uv_island_mask = ctx.create_texture2d(UV_ISLAND_FORMAT, uv_space_size, UV_ISLAND_MASK_USAGE, &uv_island_mask_texture_name);
+	framebuffers[FB_UV_ISLANDS].framebuffer = ctx.rd->framebuffer_create({ uv_island_mask }, framebuffers[FB_UV_ISLANDS].fmt);
+	constexpr gpu::vec4 mask_color{ .x = 1.f, .y = 1.f, .z = 1.f, .w = 1.f };
+	
+	copy_buf.resize(sizeof(gpu::vec4));
+	std::memcpy(copy_buf.ptrw(), &mask_color, sizeof(gpu::vec4));
+	ctx.draw_pass(passes[PASS_FILL_UV_ISLANDS],
+		DrawPassParams{
+			.framebuffer = framebuffers[FB_UV_ISLANDS].framebuffer,
+			.flags = RenderingDevice::DRAW_CLEAR_ALL,
+			.clear_colors = { Color{ 0.f, 0.f, 0.f, 0.f } },
+			.push_constants = copy_buf,
+			.mesh = &mesh
+		}
+	);
+
+	// compute the dilation map from the island mask
+	const uint32_t size_x = Math::division_round_up((uint32_t)uv_space_size.x, BUILD_DILATION_MAP_DIM_X);
+	const uint32_t size_y = Math::division_round_up((uint32_t)uv_space_size.y, BUILD_DILATION_MAP_DIM_Y);
+	
+	static const String bdm_set_name{ "build_dilation_map_uset" };
+	Pass& bdm_pass = passes[PASS_BUILD_DILATION_MAP];
+	ctx.uniform_set_create(
+		{
+			u_image(uv_island_mask, BIND_UV_ISLAND_MASK_IMG),
+			u_image(dilation_map_texture, BIND_UV_DILATION_MAP_IMG)
+		}, bdm_pass.pso.shader, SET_ID, bdm_pass.uset, &bdm_set_name
+	);
+
+	// find a radius that scales with uv space size
+	gpu::DilationMapInfo data{ .dilation_radius = gpu::uint(Math::clamp(Math::max(uv_space_size.x, uv_space_size.y) / 256, 1, 32)) };
+	copy_buf.resize(sizeof(gpu::DilationMapInfo));
+	std::memcpy(copy_buf.ptrw(), &data, sizeof(gpu::DilationMapInfo));
+
+	ctx.compute_pass(bdm_pass,
+		ComputePassParams{
+			.push_constants = copy_buf,
+			.group_size_x = size_x,
+			.group_size_y = size_y,
+			.group_size_z = 1
+		}
+	);
+	ctx.uniform_set_destroy(bdm_pass.uset);
+	ctx.texture_destroy(uv_island_mask);
 }
 
 void CalicoPainter::commit()

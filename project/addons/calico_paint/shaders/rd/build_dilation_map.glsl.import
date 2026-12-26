@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://degs1sc16kswq"
+path="res://.godot/imported/build_dilation_map.glsl-ab7c4c3c0a06c618c6a54a563c2982c7.res"
+
+[deps]
+
+source_file="res://addons/calico_paint/shaders/rd/build_dilation_map.glsl"
+dest_files=["res://.godot/imported/build_dilation_map.glsl-ab7c4c3c0a06c618c6a54a563c2982c7.res"]
+
+[params]
+

@@ -8,6 +8,9 @@
 #include <godot_cpp/variant/packed_color_array.hpp>
 #include <godot_cpp/classes/rd_uniform.hpp>
 
+
+#define INVALID_SET ~(0U)
+
 namespace calico
 {
 
@@ -86,8 +89,8 @@ struct RDContext
         res = RID{};
     }
     // create the uniform set and set it into the o_set variable. If o_set stores a valid set, destroy it
-    bool uniform_set_create(TypedArray<Ref<RDUniform>> uniforms, RID shader, uint32_t set_idx, RID& o_set, const String* res_name=nullptr);
-    RID create_texture2d(RenderingDevice::DataFormat fmt, Vector2i size, BitField<RenderingDevice::TextureUsageBits> usage, bool discardable = false);
+    bool uniform_set_create(TypedArray<Ref<RDUniform>> uniforms, RID shader, uint32_t set_idx, RID& o_set, const String* res_name = nullptr);
+    RID create_texture2d(RenderingDevice::DataFormat fmt, Vector2i size, BitField<RenderingDevice::TextureUsageBits> usage, const String* res_name = nullptr);
     int64_t framebuffer_fmt_create(const AttachmentInfo* attachments, const std::size_t count);
     Pipeline render_pipeline_create(const RenderPipelineCreateInfo& info);
     Pipeline compute_pipeline_create(Ref<RDShaderSPIRV> spv);

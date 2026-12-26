@@ -1,0 +1,9 @@
+#ifndef CALICO_SHADER_DEFS
+#define CALICO_SHADER_DEFS
+
+#define EPSILON     1e-4f
+
+#define INVALID_OFFSET_I8       -128
+#define MAX_OFFSET_I8           127
+
+#endif // CALICO_SHADER_DEFS
