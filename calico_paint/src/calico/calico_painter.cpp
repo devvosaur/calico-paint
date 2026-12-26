@@ -783,6 +783,8 @@ void CalicoPainter::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_depth_texture"), &CalicoPainter::get_depth_texture);
 	ClassDB::bind_method(D_METHOD("get_work_texture"), &CalicoPainter::get_work_texture);
 	ClassDB::bind_method(D_METHOD("get_stroke_overlay_texture"), &CalicoPainter::get_stroke_overlay_texture);
+
+	ClassDB::bind_static_method(CalicoPainter::get_class_static(), D_METHOD("is_mesh_compatible", "i_mesh", "i_surface"), &CalicoPainter::is_mesh_compatible);
 }
 
 
