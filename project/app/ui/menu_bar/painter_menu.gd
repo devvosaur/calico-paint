@@ -103,7 +103,9 @@ func export_texture(path: String) -> void:
 	if controller:
 		var texture: Texture2D = controller.get_target_texture()
 		if texture:
-			texture.get_image().save_png(path)
+			var err: Error = texture.get_image().save_png(path)
+			if err != Error.OK:
+				push_error("failed to save %s: (error) %s" % [path, error_string(err)])
 
 
 func open_mesh_dialog() -> void:
