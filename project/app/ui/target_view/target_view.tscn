@@ -29,12 +29,7 @@ label_settings = SubResource("LabelSettings_mjuww")
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="AspectRatioContainer" type="AspectRatioContainer" parent="." unique_id=2105966110]
-layout_mode = 2
-size_flags_vertical = 3
-stretch_mode = 0
-
-[node name="UVTexture" type="TextureRect" parent="AspectRatioContainer" unique_id=1112169349]
+[node name="UVTexture" type="TextureRect" parent="." unique_id=1112169349]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
@@ -42,7 +37,7 @@ texture = SubResource("PlaceholderTexture2D_mjuww")
 expand_mode = 4
 stretch_mode = 4
 
-[node name="WireTexture" type="TextureRect" parent="AspectRatioContainer/UVTexture" unique_id=1181393456]
+[node name="WireTexture" type="TextureRect" parent="UVTexture" unique_id=1181393456]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
@@ -51,7 +46,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 texture = SubResource("PlaceholderTexture2D_abodc")
-expand_mode = 4
+expand_mode = 1
 stretch_mode = 4
 
 [node name="MeshUVViewport" type="SubViewport" parent="." unique_id=1557076105]

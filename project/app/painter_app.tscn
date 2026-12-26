@@ -20,11 +20,11 @@ ssr_enabled = true
 ssao_enabled = true
 glow_enabled = true
 
-[sub_resource type="Texture2DRD" id="Texture2DRD_gathi"]
+[sub_resource type="Texture2DRD" id="Texture2DRD_7tb2s"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7tb2s"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_j0hup"]
 depth_draw_mode = 1
-albedo_texture = SubResource("Texture2DRD_gathi")
+albedo_texture = SubResource("Texture2DRD_7tb2s")
 
 [node name="PainterApp" type="Node" unique_id=721111817]
 
@@ -88,35 +88,40 @@ fov = 45.0
 [node name="HeadLight" type="DirectionalLight3D" parent="UI/VBoxContainer/HBoxContainer/SubViewportContainer/Workspace/Camera3D" unique_id=603536888]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="UI/VBoxContainer/HBoxContainer/SubViewportContainer/Workspace" unique_id=427290909]
-material_override = SubResource("StandardMaterial3D_7tb2s")
+material_override = SubResource("StandardMaterial3D_j0hup")
+mesh = ExtResource("2_tfb3h")
 
 [node name="Panel" type="PanelContainer" parent="UI/VBoxContainer/HBoxContainer" unique_id=1751406185]
 custom_minimum_size = Vector2(360, 0)
 layout_mode = 2
 
-[node name="MarginContainer" type="MarginContainer" parent="UI/VBoxContainer/HBoxContainer/Panel" unique_id=909255272]
+[node name="ScrollContainer" type="ScrollContainer" parent="UI/VBoxContainer/HBoxContainer/Panel" unique_id=504081965]
 layout_mode = 2
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 4
+
+[node name="MarginContainer" type="MarginContainer" parent="UI/VBoxContainer/HBoxContainer/Panel/ScrollContainer" unique_id=909255272]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
 theme_override_constants/margin_left = 16
 theme_override_constants/margin_top = 16
 theme_override_constants/margin_right = 16
 theme_override_constants/margin_bottom = 16
 
-[node name="ScrollContainer" type="ScrollContainer" parent="UI/VBoxContainer/HBoxContainer/Panel/MarginContainer" unique_id=504081965]
-layout_mode = 2
-
-[node name="VBoxContainer" type="VBoxContainer" parent="UI/VBoxContainer/HBoxContainer/Panel/MarginContainer/ScrollContainer" unique_id=2137254828]
+[node name="VBoxContainer" type="VBoxContainer" parent="UI/VBoxContainer/HBoxContainer/Panel/ScrollContainer/MarginContainer" unique_id=2137254828]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="TargetView" parent="UI/VBoxContainer/HBoxContainer/Panel/MarginContainer/ScrollContainer/VBoxContainer" unique_id=1926762939 node_paths=PackedStringArray("controller") instance=ExtResource("3_gathi")]
+[node name="TargetView" parent="UI/VBoxContainer/HBoxContainer/Panel/ScrollContainer/MarginContainer/VBoxContainer" unique_id=1926762939 node_paths=PackedStringArray("controller") instance=ExtResource("3_gathi")]
 layout_mode = 2
 controller = NodePath("../../../../../../../../CalicoPaintController")
 
-[node name="HSeparator" type="HSeparator" parent="UI/VBoxContainer/HBoxContainer/Panel/MarginContainer/ScrollContainer/VBoxContainer" unique_id=250122010]
+[node name="HSeparator" type="HSeparator" parent="UI/VBoxContainer/HBoxContainer/Panel/ScrollContainer/MarginContainer/VBoxContainer" unique_id=250122010]
 layout_mode = 2
 size_flags_vertical = 4
 
-[node name="BrushView" parent="UI/VBoxContainer/HBoxContainer/Panel/MarginContainer/ScrollContainer/VBoxContainer" unique_id=2045712441 node_paths=PackedStringArray("controller") instance=ExtResource("3_tmq4h")]
+[node name="BrushView" parent="UI/VBoxContainer/HBoxContainer/Panel/ScrollContainer/MarginContainer/VBoxContainer" unique_id=2045712441 node_paths=PackedStringArray("controller") instance=ExtResource("3_tmq4h")]
 layout_mode = 2
 controller = NodePath("../../../../../../../../CalicoPaintController")
