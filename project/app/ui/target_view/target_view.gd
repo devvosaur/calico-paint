@@ -15,7 +15,6 @@ func _ready() -> void:
 	else:
 		push_warning("missing controller")
 	
-	print(uv_texture.size)
 	mesh_uv_viewport.size = uv_texture.size
 	
 	wire_texture.resized.connect(_on_wire_texture_resized)

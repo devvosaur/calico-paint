@@ -14,6 +14,7 @@ font_size = 48
 render_priority = 0
 shader = ExtResource("2_5uw0l")
 shader_parameter/line_color = Vector3(0.77, 0.77, 0.77)
+shader_parameter/alpha = 0.4
 
 [sub_resource type="PlaceholderMesh" id="PlaceholderMesh_skewv"]
 

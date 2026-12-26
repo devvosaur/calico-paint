@@ -1,0 +1,120 @@
+[gd_scene format=3 uid="uid://c1tkefsdmbhod"]
+
+[ext_resource type="Theme" uid="uid://bjmlwsxiqtx4t" path="res://assets/default_theme.theme" id="1_00sq3"]
+[ext_resource type="ArrayMesh" uid="uid://qitny40fag0a" path="res://assets/mouse.res" id="2_tfb3h"]
+[ext_resource type="PackedScene" uid="uid://bx2u8s2pfi43q" path="res://app/ui/target_view/target_view.tscn" id="3_gathi"]
+[ext_resource type="PackedScene" uid="uid://duyiegg5jk324" path="res://app/ui/brush_view/brush_view.tscn" id="3_tmq4h"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_gathi"]
+
+[sub_resource type="Sky" id="Sky_feoj0"]
+sky_material = SubResource("ProceduralSkyMaterial_gathi")
+
+[sub_resource type="Environment" id="Environment_wit7t"]
+background_mode = 2
+sky = SubResource("Sky_feoj0")
+ambient_light_source = 3
+reflected_light_source = 2
+ssr_enabled = true
+ssao_enabled = true
+glow_enabled = true
+
+[sub_resource type="Texture2DRD" id="Texture2DRD_gathi"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7tb2s"]
+depth_draw_mode = 1
+albedo_texture = SubResource("Texture2DRD_gathi")
+
+[node name="PainterApp" type="Node" unique_id=721111817]
+
+[node name="CalicoPaintController" type="CalicoPaintController" parent="." unique_id=1621239092 node_paths=PackedStringArray("camera", "mesh_instance")]
+default_mesh = ExtResource("2_tfb3h")
+camera = NodePath("../UI/VBoxContainer/HBoxContainer/AspectRatioContainer/SubViewportContainer/Workspace/Camera3D")
+mesh_instance = NodePath("../UI/VBoxContainer/HBoxContainer/AspectRatioContainer/SubViewportContainer/Workspace/MeshInstance3D")
+
+[node name="UI" type="Control" parent="." unique_id=2121053627]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("1_00sq3")
+
+[node name="VBoxContainer" type="VBoxContainer" parent="UI" unique_id=320735747]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="HBoxContainer" type="HBoxContainer" parent="UI/VBoxContainer" unique_id=1972027738]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="AspectRatioContainer" type="AspectRatioContainer" parent="UI/VBoxContainer/HBoxContainer" unique_id=617939295]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 3.0
+ratio = 1.333
+stretch_mode = 1
+alignment_horizontal = 0
+alignment_vertical = 0
+
+[node name="SubViewportContainer" type="SubViewportContainer" parent="UI/VBoxContainer/HBoxContainer/AspectRatioContainer" unique_id=628416200]
+layout_mode = 2
+stretch = true
+
+[node name="Workspace" type="SubViewport" parent="UI/VBoxContainer/HBoxContainer/AspectRatioContainer/SubViewportContainer" unique_id=1986290204]
+own_world_3d = true
+handle_input_locally = false
+msaa_3d = 2
+size = Vector2i(1199, 900)
+render_target_update_mode = 4
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="UI/VBoxContainer/HBoxContainer/AspectRatioContainer/SubViewportContainer/Workspace" unique_id=1279343779]
+environment = SubResource("Environment_wit7t")
+
+[node name="Camera3D" type="Camera3D" parent="UI/VBoxContainer/HBoxContainer/AspectRatioContainer/SubViewportContainer/Workspace" unique_id=1191299659]
+transform = Transform3D(0.7856248, 0.16282755, -0.5968927, -7.450581e-09, 0.96474797, 0.26317555, 0.61870325, -0.20675723, 0.7579299, -2.1983936, 0.96929216, 2.791504)
+current = true
+fov = 45.0
+
+[node name="HeadLight" type="DirectionalLight3D" parent="UI/VBoxContainer/HBoxContainer/AspectRatioContainer/SubViewportContainer/Workspace/Camera3D" unique_id=603536888]
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="UI/VBoxContainer/HBoxContainer/AspectRatioContainer/SubViewportContainer/Workspace" unique_id=427290909]
+material_override = SubResource("StandardMaterial3D_7tb2s")
+mesh = ExtResource("2_tfb3h")
+
+[node name="Panel" type="Panel" parent="UI/VBoxContainer/HBoxContainer" unique_id=566831121]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="MarginContainer" type="MarginContainer" parent="UI/VBoxContainer/HBoxContainer/Panel" unique_id=909255272]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="VBoxContainer" type="VBoxContainer" parent="UI/VBoxContainer/HBoxContainer/Panel/MarginContainer" unique_id=2137254828]
+layout_mode = 2
+
+[node name="TargetView" parent="UI/VBoxContainer/HBoxContainer/Panel/MarginContainer/VBoxContainer" unique_id=1926762939 node_paths=PackedStringArray("controller") instance=ExtResource("3_gathi")]
+layout_mode = 2
+controller = NodePath("../../../../../../../CalicoPaintController")
+
+[node name="HSeparator" type="HSeparator" parent="UI/VBoxContainer/HBoxContainer/Panel/MarginContainer/VBoxContainer" unique_id=250122010]
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="BrushView" parent="UI/VBoxContainer/HBoxContainer/Panel/MarginContainer/VBoxContainer" unique_id=2045712441 node_paths=PackedStringArray("controller") instance=ExtResource("3_tmq4h")]
+layout_mode = 2
+controller = NodePath("../../../../../../../CalicoPaintController")

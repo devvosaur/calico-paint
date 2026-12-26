@@ -298,6 +298,7 @@ void CalicoPaintController::set_mesh_instance(MeshInstance3D* i_instance)
 	{
 		mesh_instance->set_mesh(active_mesh);
 	}
+	update_configuration_warnings();
 }
 
 void CalicoPaintController::set_default_mesh(const Ref<ArrayMesh>& i_mesh)
@@ -323,6 +324,8 @@ void CalicoPaintController::set_camera(Camera3D* i_camera)
 {
 	camera = i_camera;
 	update_camera_data();
+
+	update_configuration_warnings();
 }
 void CalicoPaintController::update_camera_data()
 {
