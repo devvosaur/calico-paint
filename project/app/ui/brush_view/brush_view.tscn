@@ -21,7 +21,6 @@ layout_mode = 2
 [node name="RadiusView" parent="." unique_id=751447667 instance=ExtResource("3_buqen")]
 unique_name_in_owner = true
 layout_mode = 2
-show_slider = false
 
 [node name="OpacityView" parent="." unique_id=700015444 instance=ExtResource("3_buqen")]
 unique_name_in_owner = true
