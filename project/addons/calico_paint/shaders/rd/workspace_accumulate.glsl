@@ -2,6 +2,9 @@
 #version 450
 #include "res://addons/calico_paint/shaders/rd/shader_data_model"
 #include "res://addons/calico_paint/shaders/rd/shader_structs"
+#include "res://addons/calico_paint/shaders/rd/shader_defs"
+
+#define DEBUG_BRUSH_NO_AA 0
 
 layout(local_size_x=ACCUMULATE_WORKGROUP_DIM_X, local_size_y=ACCUMULATE_WORKGROUP_DIM_Y, local_size_z=1) in;
 
@@ -23,7 +26,6 @@ layout(push_constant, std430) uniform PushConstants
     StrokeBatchInfo batch;
 };
 
-#define EPSILON 1e-4f
 
 
 
@@ -56,6 +58,7 @@ void main()
 
     // get current stroke overlay
     float value = imageLoad(stroke_overlay, coords).r;
+    vec2 pixel_center = vec2(coords) + .5f; // center of the pixel, used for calculations
     
     uint stroke_count = batch.stroke_count;
     
@@ -66,21 +69,31 @@ void main()
         // the distance between C and P is the shortest
         StrokeSegment segm = segments[i];
         vec2 ba = segm.b.pos - segm.a.pos;
-        vec2 ca = coords - segm.a.pos;
+        vec2 ca = pixel_center - segm.a.pos;
         float segm_len_sq = dot(ba, ba); // segment squared length
         float t = abs(segm_len_sq) < EPSILON ? 0.f : dot(ca, ba) / segm_len_sq; // time on line passing by A and B, wrt point A
         t = clamp(t, 0.f, 1.f);
         vec2 p = segm.a.pos + t * ba;
         
-        vec2 cp = coords - p;
+        vec2 cp = pixel_center - p;
         float dist_sq = dot(cp, cp);
         
         float w = mix(segm.a.strength, segm.b.strength, t);
         float radius = get_radius(brush.radius, w, brush.size_pressure);
-        if (dist_sq < radius * radius)
+        float outer = radius + .5f;
+        if (dist_sq < outer * outer)
         {
             // interpolate the strength at time t across the segment
-            value = max(value, get_opacity(brush.opacity, w, brush.opacity_pressure)); // for a classic brush, get the highest value for accumulation
+            float opacity = get_opacity(brush.opacity, w, brush.opacity_pressure);
+#if DEBUG_BRUSH_NO_AA
+            // simple coverage: 1 inside, 0 outside
+            float coverage = step(dist_sq, radius * radius);
+#else
+            // AA
+            // fractional coverage: at r: 0.5, at r-0.5: 1, r + 0.5: 0
+            float coverage = clamp(radius + .5f - sqrt(dist_sq), 0.f, 1.f);
+#endif // DEBUG_BRUSH_NO_AA
+            value = max(value, opacity * coverage); // for a classic brush, get the highest value for accumulation
         }
     }
     

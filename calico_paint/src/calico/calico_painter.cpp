@@ -1063,11 +1063,13 @@ void CalicoPainter::PainterImpl::upload_strokes()
 			br.x = Math::max(br.x, Math::max(s.a.pos.x, s.b.pos.x));
 			br.y = Math::max(br.y, Math::max(s.a.pos.y, s.b.pos.y));
 		}
-		const Vector2 radius{ brush.radius, brush.radius };
+		// brush radius plus a .5f margin for AA. Here the margin is 1px to avoid floor() and ceil() before converting to integer
+		const float outer = brush.radius + 1.f; 
+		const Vector2 margin{ outer, outer };
 		Vector2 ws_size = workspace_size;
 		constexpr Vector2 ZERO{ 0.f, 0.f };
-		tl = (tl - radius).clamp(ZERO, ws_size);
-		br = (br + radius).clamp(ZERO, ws_size);
+		tl = (tl - margin).clamp(ZERO, ws_size);
+		br = (br + margin).clamp(ZERO, ws_size);
 
 		// copy batch params
 		stroke_batch.stroke_count = copied;

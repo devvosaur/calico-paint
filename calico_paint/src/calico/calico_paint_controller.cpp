@@ -28,6 +28,7 @@ CalicoPaintController::CalicoPaintController()
 	display_material->set_cull_mode(BaseMaterial3D::CULL_BACK);
 	display_material->set_depth_draw_mode(BaseMaterial3D::DEPTH_DRAW_ALWAYS);
 	display_material->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, uv_texture);
+	display_material->set_transparency(BaseMaterial3D::TRANSPARENCY_ALPHA);
 	
 	brush = memnew(CalicoBrush);
 	brush->set_radius(16.f);
@@ -89,7 +90,7 @@ void CalicoPaintController::_ready()
 		   RDContext ctx;
 		   ctx.rd = RenderingServer::get_singleton()->get_rendering_device();
 		   RID tex_res = ctx.create_texture2d(RenderingDevice::DATA_FORMAT_R16G16B16A16_SFLOAT, uv_sz, RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT);
-		   ctx.rd->texture_clear(tex_res, Color{0.f, 0.f, 0.f, 0.f }, 0, 1, 0, 1);
+		   ctx.rd->texture_clear(tex_res, Color{0.f, 0.f, 0.f, 1.f }, 0, 1, 0, 1);
 		   uv_texture->set_texture_rd_rid(tex_res);
 		   painter->set_target_texture(uv_texture);
 		   

@@ -36,6 +36,9 @@ void main()
 #include "res://addons/calico_paint/shaders/rd/shader_data_model"
 #include "res://addons/calico_paint/shaders/rd/shader_structs"
 
+#define GRAZING_SURFACE_THERSHOLD .15f
+#define REL_DEPTH_BIAS 2e-3f
+
 layout(set=SET_ID, binding=BIND_LIN_SAMPLER) uniform sampler lin_sampler;
 
 layout(set=SET_ID, binding=BIND_DEPTH_TEX) uniform texture2D depth_texture;
@@ -49,8 +52,9 @@ layout(location=0) out vec4 uv_color;
 
 void main()
 {
+    vec3 normal_vs = normalize(view_normal); // normals in view space, normalized
     vec3 to_eye = normalize(-view_pos); // in viewspace the camera is at vec3(0.f), so normalize(-view_pos) is the direction that goes from the point to the camera
-    if (dot(view_normal, to_eye) < 0.f) 
+    if (dot(normal_vs, to_eye) < GRAZING_SURFACE_THERSHOLD) 
     {
         // the back of the face is facing the camera: do not draw on this
         discard;
@@ -74,8 +78,7 @@ void main()
     ivec2 depth_size = textureSize(depth_texture, 0);
     ivec2 workspace_coords = clamp(ivec2(vec2(depth_size) * workspace_uv), ivec2(0), depth_size - 1); // do not exceed depth_size - 1 (i.e. the last available coordinate on x and y)
     float depth = texelFetch(depth_texture, workspace_coords, 0).r;
-    // TODO: add a small bias, like multiply depth by (1.f - DEPTH_REL_BIAS) (with a small constant, e.g. 1e-3f) to account for relative bias. This is because depth is the pixel-center depth
-    if (ndc.z < depth)
+    if (ndc.z < depth * (1.f - REL_DEPTH_BIAS))
     {
         // reverse Z: ndc.z < depth means that there is a vertex occupying this texel that is closer to the near plane than ndc.z
         discard;
