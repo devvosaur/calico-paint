@@ -9,7 +9,7 @@ CalicoBrush::CalicoBrush()
 	: brush{ 
 		.radius = 1.f, 
 		.opacity = 1.f, 
-		.size_pressure = .95f,
+		.size_pressure = 1.f,
 		.opacity_pressure = .0f,
 		.modulate_color = {.x = 1.f, .y = 1.f, .z = 1.f, .w = 1.f} 
 	}

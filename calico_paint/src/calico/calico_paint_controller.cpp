@@ -30,7 +30,7 @@ CalicoPaintController::CalicoPaintController()
 	display_material->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, uv_texture);
 	
 	brush = memnew(CalicoBrush);
-	brush->set_radius(32.f);
+	brush->set_radius(16.f);
 	
 }
 CalicoPaintController::~CalicoPaintController()
