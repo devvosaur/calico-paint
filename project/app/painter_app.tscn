@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" uid="uid://cwbvd888mn708" path="res://app/ui/menu_bar/painter_menu.tscn" id="3_7tb2s"]
 [ext_resource type="PackedScene" uid="uid://bx2u8s2pfi43q" path="res://app/ui/target_view/target_view.tscn" id="3_gathi"]
 [ext_resource type="PackedScene" uid="uid://duyiegg5jk324" path="res://app/ui/brush_view/brush_view.tscn" id="3_tmq4h"]
+[ext_resource type="Script" uid="uid://cv783b0xgelrv" path="res://app/ui/painter_hud/painter_hud.gd" id="4_bpobj"]
 [ext_resource type="PackedScene" uid="uid://dsji17qvdwcly" path="res://app/ui/stabilizer_view/stabilizer_view.tscn" id="6_j0hup"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_gathi"]
@@ -21,19 +22,19 @@ ssr_enabled = true
 ssao_enabled = true
 glow_enabled = true
 
-[sub_resource type="Texture2DRD" id="Texture2DRD_j0hup"]
+[sub_resource type="Texture2DRD" id="Texture2DRD_ojltk"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bpobj"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2joj2"]
 transparency = 1
 depth_draw_mode = 1
-albedo_texture = SubResource("Texture2DRD_j0hup")
+albedo_texture = SubResource("Texture2DRD_ojltk")
 
 [node name="PainterApp" type="Node" unique_id=721111817]
 
 [node name="CalicoPaintController" type="CalicoPaintController" parent="." unique_id=1621239092 node_paths=PackedStringArray("camera", "mesh_instance")]
 default_mesh = ExtResource("2_tfb3h")
-camera = NodePath("../UI/VBoxContainer/HBoxContainer/SubViewportContainer/Workspace/Camera3D")
-mesh_instance = NodePath("../UI/VBoxContainer/HBoxContainer/SubViewportContainer/Workspace/MeshInstance3D")
+camera = NodePath("../UI/VBoxContainer/HBoxContainer/PanelContainer/SubViewportContainer/Workspace/Camera3D")
+mesh_instance = NodePath("../UI/VBoxContainer/HBoxContainer/PanelContainer/SubViewportContainer/Workspace/MeshInstance3D")
 
 [node name="UI" type="Control" parent="." unique_id=2121053627]
 layout_mode = 3
@@ -66,32 +67,42 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 0
 
-[node name="SubViewportContainer" type="SubViewportContainer" parent="UI/VBoxContainer/HBoxContainer" unique_id=628416200]
-custom_minimum_size = Vector2(360, 0)
+[node name="PanelContainer" type="PanelContainer" parent="UI/VBoxContainer/HBoxContainer" unique_id=1957680246]
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 1
+
+[node name="SubViewportContainer" type="SubViewportContainer" parent="UI/VBoxContainer/HBoxContainer/PanelContainer" unique_id=628416200]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
 stretch = true
 
-[node name="Workspace" type="SubViewport" parent="UI/VBoxContainer/HBoxContainer/SubViewportContainer" unique_id=1986290204]
+[node name="Workspace" type="SubViewport" parent="UI/VBoxContainer/HBoxContainer/PanelContainer/SubViewportContainer" unique_id=1986290204]
 own_world_3d = true
 handle_input_locally = false
 msaa_3d = 2
 size = Vector2i(1240, 869)
 render_target_update_mode = 4
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="UI/VBoxContainer/HBoxContainer/SubViewportContainer/Workspace" unique_id=1279343779]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="UI/VBoxContainer/HBoxContainer/PanelContainer/SubViewportContainer/Workspace" unique_id=1279343779]
 environment = SubResource("Environment_wit7t")
 
-[node name="Camera3D" type="Camera3D" parent="UI/VBoxContainer/HBoxContainer/SubViewportContainer/Workspace" unique_id=1191299659]
+[node name="Camera3D" type="Camera3D" parent="UI/VBoxContainer/HBoxContainer/PanelContainer/SubViewportContainer/Workspace" unique_id=1191299659]
 transform = Transform3D(0.7856248, 0.16282755, -0.5968927, -7.450581e-09, 0.96474797, 0.26317555, 0.61870325, -0.20675723, 0.7579299, -2.1983936, 0.96929216, 2.791504)
 current = true
 fov = 45.0
 
-[node name="HeadLight" type="DirectionalLight3D" parent="UI/VBoxContainer/HBoxContainer/SubViewportContainer/Workspace/Camera3D" unique_id=603536888]
+[node name="HeadLight" type="DirectionalLight3D" parent="UI/VBoxContainer/HBoxContainer/PanelContainer/SubViewportContainer/Workspace/Camera3D" unique_id=603536888]
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="UI/VBoxContainer/HBoxContainer/SubViewportContainer/Workspace" unique_id=427290909]
-material_override = SubResource("StandardMaterial3D_bpobj")
+[node name="MeshInstance3D" type="MeshInstance3D" parent="UI/VBoxContainer/HBoxContainer/PanelContainer/SubViewportContainer/Workspace" unique_id=427290909]
+material_override = SubResource("StandardMaterial3D_2joj2")
 mesh = ExtResource("2_tfb3h")
+
+[node name="PainterHUD" type="Control" parent="UI/VBoxContainer/HBoxContainer/PanelContainer" unique_id=1369435019 node_paths=PackedStringArray("controller")]
+layout_mode = 2
+mouse_filter = 1
+script = ExtResource("4_bpobj")
+controller = NodePath("../../../../../CalicoPaintController")
 
 [node name="Panel" type="PanelContainer" parent="UI/VBoxContainer/HBoxContainer" unique_id=1751406185]
 custom_minimum_size = Vector2(360, 0)
