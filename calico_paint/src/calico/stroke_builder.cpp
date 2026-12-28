@@ -36,8 +36,8 @@ void StrokeBuilder::add_sample(Vector2 pos, Vector2 tilt, float pressure)
 	if (!first)
 	{
 		std::size_t idx = (counter - 1) % sample_count;
-		// decide whether to reject the sample
-		const Sample& last = samples[idx];
+		// decide whether to reject the sample, using the last averaged sample
+		const Sample& last = last_avg_sample;
 		float dx = static_cast<float>(pos.x - last.x);
 		float dy = static_cast<float>(pos.y - last.y);
 		float dist_sq = dx * dx + dy * dy;
