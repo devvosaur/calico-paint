@@ -39,6 +39,11 @@ public:
 	void set_mesh_instance(MeshInstance3D* i_instance);
 	MeshInstance3D* get_mesh_instance() const { return mesh_instance; }
 	virtual PackedStringArray _get_configuration_warnings() const override;
+
+	uint32_t stroke_stabilizer_get_sample_count() const { return stroke_builder.get_sample_count(); }
+	float stroke_stabilizer_get_leash_length() const { return stroke_builder.get_leash_length(); }
+	void stroke_stabilizer_set_sample_count(uint32_t i_count);
+	void stroke_stabilizer_set_leash_length(float i_leash);
 private:
 	void _notification(int what);
 	void cleanup();

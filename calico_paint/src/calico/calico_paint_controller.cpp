@@ -114,6 +114,18 @@ void CalicoPaintController::_process(double delta)
 	update_paint_session();
 }
 
+void CalicoPaintController::stroke_stabilizer_set_sample_count(uint32_t i_count)
+{
+	ERR_FAIL_COND_MSG(stroke_builder.has_pending_strokes(), "cannot change stabilizer parameters while there are pending strokes");
+	stroke_builder.setup(i_count, stroke_builder.get_leash_length());
+}
+
+void CalicoPaintController::stroke_stabilizer_set_leash_length(float i_leash)
+{
+	ERR_FAIL_COND_MSG(stroke_builder.has_pending_strokes(), "cannot change stabilizer parameters while there are pending strokes");
+	stroke_builder.setup(stroke_builder.get_sample_count(), i_leash);
+}
+
 void CalicoPaintController::_notification(int what)
 {
 	switch (what)
@@ -411,13 +423,22 @@ void CalicoPaintController::_bind_methods()
 	ClassDB::bind_method(D_METHOD("get_target_texture"), &CalicoPaintController::get_target_texture);
 	ClassDB::bind_method(D_METHOD("set_mesh_instance", "i_instance"), &CalicoPaintController::set_mesh_instance);
 	ClassDB::bind_method(D_METHOD("get_mesh_instance"), &CalicoPaintController::get_mesh_instance);
+	ClassDB::bind_method(D_METHOD("stroke_stabilizer_set_sample_count", "i_count"), &CalicoPaintController::stroke_stabilizer_set_sample_count);
+	ClassDB::bind_method(D_METHOD("stroke_stabilizer_get_sample_count"), &CalicoPaintController::stroke_stabilizer_get_sample_count);
+	ClassDB::bind_method(D_METHOD("stroke_stabilizer_set_leash_length", "i_leash"), &CalicoPaintController::stroke_stabilizer_set_leash_length);
+	ClassDB::bind_method(D_METHOD("stroke_stabilizer_get_leash_length"), &CalicoPaintController::stroke_stabilizer_get_leash_length);
 	
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "default_mesh", PROPERTY_HINT_RESOURCE_TYPE, ArrayMesh::get_class_static(), PROPERTY_USAGE_DEFAULT), "set_default_mesh", "get_default_mesh");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "camera", PROPERTY_HINT_NODE_TYPE, "", PROPERTY_USAGE_DEFAULT, Camera3D::get_class_static()), "set_camera", "get_camera");
 	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2I, "uv_texture_size", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT), "set_uv_texture_size", "get_uv_texture_size");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "mesh_instance", PROPERTY_HINT_NODE_TYPE, "", PROPERTY_USAGE_DEFAULT, MeshInstance3D::get_class_static()), "set_mesh_instance", "get_mesh_instance");
-	
+
 	ADD_SIGNAL(MethodInfo(MESH_CHANGED));
+
+	ADD_GROUP("Stroke Stabilizer", "stroke_stabilizer");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "stroke_stabilizer_sample_count"), "stroke_stabilizer_set_sample_count", "stroke_stabilizer_get_sample_count");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "stroke_stabilizer_leash_length"), "stroke_stabilizer_set_leash_length", "stroke_stabilizer_get_leash_length");
+
 }
 
 PackedStringArray CalicoPaintController::_get_configuration_warnings() const

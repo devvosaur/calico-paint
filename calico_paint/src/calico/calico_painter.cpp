@@ -1135,7 +1135,7 @@ void CalicoPainter::PainterImpl::run_depth_prepass()
 void CalicoPainter::PainterImpl::run_accumulate_pass()
 {
 	// update overlay
-	if (stroke_batch.stroke_count < 0)
+	if (stroke_batch.stroke_count <= 0)
 	{
 		return;
 	}

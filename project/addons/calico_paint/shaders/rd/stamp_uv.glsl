@@ -37,7 +37,6 @@ void main()
 #include "res://addons/calico_paint/shaders/rd/shader_structs"
 
 #define GRAZING_SURFACE_THERSHOLD 1e-2f
-// 1.5e-1f
 #define REL_DEPTH_BIAS 2e-4f
 
 layout(set=SET_ID, binding=BIND_LIN_SAMPLER) uniform sampler lin_sampler;
@@ -82,7 +81,6 @@ void main()
     ivec2 workspace_coords = clamp(ivec2(vec2(depth_size) * workspace_uv), ivec2(0), depth_size - 1); // do not exceed depth_size - 1 (i.e. the last available coordinate on x and y)
     vec4 d = textureGather(sampler2D(depth_texture, lin_sampler), workspace_uv, 0);
     float depth = min(min(d.x, d.y), min(d.z, d.w));
-    //float depth = texelFetch(depth_texture, workspace_coords, 0).r;
     if (ndc.z < depth * (1.f - REL_DEPTH_BIAS))
     {
         // reverse Z: ndc.z < depth means that there is a vertex occupying this texel that is closer to the near plane than ndc.z

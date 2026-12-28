@@ -16,6 +16,8 @@ public:
 	void finish_stroke();
 	// drain pending strokes from this builder and push them into o_strokes
 	void drain_strokes(LocalVector<gpu::StrokeSegment>& o_strokes);
+	uint32_t get_sample_count() const { return sample_count; }
+	float get_leash_length() const { return leash_length; }
 private:
 	struct Sample
 	{
@@ -43,7 +45,7 @@ private:
 	static gpu::StrokePoint to_stroke_point(const Sample& s);
 	static gpu::StrokeSegment make_segment(const Sample& a, const Sample& b);
 
-	std::size_t sample_count = 1; // number of samples used for the rolling mean. The first sample_count samples will be averaged on fewer samples
+	uint32_t sample_count = 1; // number of samples used for the rolling mean. The first sample_count samples will be averaged on fewer samples
 	float leash_length = 0.f; // reject samples that are closer than this to the last sample. Set to 0 to disable
 	float leash_sq = 0.f; 
 	LocalVector<Sample> samples = {};

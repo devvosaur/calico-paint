@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://dw5unipxuk0v0"]
 
-[ext_resource type="Script" uid="uid://b6o7cu3j0l15o" path="res://app/ui/property_view/num_property_view.gd" id="1_hqliu"]
-[ext_resource type="Script" uid="uid://c26xqqjlhbk21" path="res://app/ui/target_view/num_slider.gd" id="2_ha8wl"]
+[ext_resource type="Script" uid="uid://b6o7cu3j0l15o" path="res://app/ui/property_view/num_property_view.gd" id="1_w3nv8"]
+[ext_resource type="Script" uid="uid://c26xqqjlhbk21" path="res://app/ui/property_view/num_slider.gd" id="2_du2j5"]
 
 [node name="NumPropertyView" type="HBoxContainer" unique_id=751447667]
 anchors_preset = 15
@@ -11,7 +11,7 @@ grow_horizontal = 2
 grow_vertical = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-script = ExtResource("1_hqliu")
+script = ExtResource("1_w3nv8")
 metadata/_custom_type_script = "uid://b6o7cu3j0l15o"
 
 [node name="Label" type="Label" parent="." unique_id=474275039]
@@ -98,5 +98,5 @@ exp_edit = false
 rounded = false
 allow_greater = false
 allow_lesser = false
-script = ExtResource("2_ha8wl")
+script = ExtResource("2_du2j5")
 metadata/_custom_type_script = "uid://c26xqqjlhbk21"

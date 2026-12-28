@@ -1,0 +1,15 @@
+[gd_scene format=3 uid="uid://dsji17qvdwcly"]
+
+[ext_resource type="Script" uid="uid://cqqvdu603hn7n" path="res://app/ui/stabilizer_view/stabilizer_view.gd" id="1_gjwbg"]
+[ext_resource type="PackedScene" uid="uid://dw5unipxuk0v0" path="res://app/ui/property_view/num_property_view.tscn" id="1_nkpxm"]
+
+[node name="StabilizerView" type="VBoxContainer" unique_id=1670311389]
+script = ExtResource("1_gjwbg")
+
+[node name="SampleCountView" parent="." unique_id=751447667 instance=ExtResource("1_nkpxm")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="LeashLengthView" parent="." unique_id=1956806698 instance=ExtResource("1_nkpxm")]
+unique_name_in_owner = true
+layout_mode = 2

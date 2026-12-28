@@ -1,8 +1,8 @@
 [gd_scene format=3 uid="uid://duyiegg5jk324"]
 
 [ext_resource type="Script" uid="uid://bveofurbmpuuj" path="res://app/ui/brush_view/brush_view.gd" id="1_dhn4o"]
-[ext_resource type="PackedScene" uid="uid://dfuhtxl0e77bu" path="res://app/ui/target_view/color_property_view.tscn" id="2_uxkq8"]
-[ext_resource type="PackedScene" uid="uid://dw5unipxuk0v0" path="res://app/ui/target_view/num_property_view.tscn" id="3_buqen"]
+[ext_resource type="PackedScene" uid="uid://dfuhtxl0e77bu" path="res://app/ui/property_view/color_property_view.tscn" id="2_uxkq8"]
+[ext_resource type="PackedScene" uid="uid://dw5unipxuk0v0" path="res://app/ui/property_view/num_property_view.tscn" id="3_buqen"]
 
 [node name="BrushView" type="VBoxContainer" unique_id=2045712441]
 theme_override_constants/separation = 8

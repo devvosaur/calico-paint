@@ -69,7 +69,7 @@ void StrokeBuilder::add_sample(Vector2 pos, Vector2 tilt, float pressure)
 	}
 
 	// emit segment
-	const std::size_t window = Math::min(counter, sample_count);
+	const std::size_t window = Math::min(counter, std::size_t{ sample_count });
 	std::size_t last = counter - 1; // safe: counter > 1
 	Sample result = samples[last % sample_count]; // start from last sample
 	for (std::size_t i = 1; i < window; ++i)

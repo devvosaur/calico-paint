@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" uid="uid://cwbvd888mn708" path="res://app/ui/menu_bar/painter_menu.tscn" id="3_7tb2s"]
 [ext_resource type="PackedScene" uid="uid://bx2u8s2pfi43q" path="res://app/ui/target_view/target_view.tscn" id="3_gathi"]
 [ext_resource type="PackedScene" uid="uid://duyiegg5jk324" path="res://app/ui/brush_view/brush_view.tscn" id="3_tmq4h"]
+[ext_resource type="PackedScene" uid="uid://dsji17qvdwcly" path="res://app/ui/stabilizer_view/stabilizer_view.tscn" id="6_j0hup"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_gathi"]
 
@@ -20,11 +21,12 @@ ssr_enabled = true
 ssao_enabled = true
 glow_enabled = true
 
-[sub_resource type="Texture2DRD" id="Texture2DRD_7tb2s"]
+[sub_resource type="Texture2DRD" id="Texture2DRD_j0hup"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_j0hup"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bpobj"]
+transparency = 1
 depth_draw_mode = 1
-albedo_texture = SubResource("Texture2DRD_7tb2s")
+albedo_texture = SubResource("Texture2DRD_j0hup")
 
 [node name="PainterApp" type="Node" unique_id=721111817]
 
@@ -88,7 +90,7 @@ fov = 45.0
 [node name="HeadLight" type="DirectionalLight3D" parent="UI/VBoxContainer/HBoxContainer/SubViewportContainer/Workspace/Camera3D" unique_id=603536888]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="UI/VBoxContainer/HBoxContainer/SubViewportContainer/Workspace" unique_id=427290909]
-material_override = SubResource("StandardMaterial3D_j0hup")
+material_override = SubResource("StandardMaterial3D_bpobj")
 mesh = ExtResource("2_tfb3h")
 
 [node name="Panel" type="PanelContainer" parent="UI/VBoxContainer/HBoxContainer" unique_id=1751406185]
@@ -123,5 +125,12 @@ layout_mode = 2
 size_flags_vertical = 4
 
 [node name="BrushView" parent="UI/VBoxContainer/HBoxContainer/Panel/ScrollContainer/MarginContainer/VBoxContainer" unique_id=2045712441 node_paths=PackedStringArray("controller") instance=ExtResource("3_tmq4h")]
+layout_mode = 2
+controller = NodePath("../../../../../../../../CalicoPaintController")
+
+[node name="HSeparator2" type="HSeparator" parent="UI/VBoxContainer/HBoxContainer/Panel/ScrollContainer/MarginContainer/VBoxContainer" unique_id=706137068]
+layout_mode = 2
+
+[node name="StabilizerView" parent="UI/VBoxContainer/HBoxContainer/Panel/ScrollContainer/MarginContainer/VBoxContainer" unique_id=1670311389 node_paths=PackedStringArray("controller") instance=ExtResource("6_j0hup")]
 layout_mode = 2
 controller = NodePath("../../../../../../../../CalicoPaintController")
