@@ -22,12 +22,12 @@ ssr_enabled = true
 ssao_enabled = true
 glow_enabled = true
 
-[sub_resource type="Texture2DRD" id="Texture2DRD_ojltk"]
+[sub_resource type="Texture2DRD" id="Texture2DRD_bpobj"]
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2joj2"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ojltk"]
 transparency = 1
 depth_draw_mode = 1
-albedo_texture = SubResource("Texture2DRD_ojltk")
+albedo_texture = SubResource("Texture2DRD_bpobj")
 
 [node name="PainterApp" type="Node" unique_id=721111817]
 
@@ -95,7 +95,7 @@ fov = 45.0
 [node name="HeadLight" type="DirectionalLight3D" parent="UI/VBoxContainer/HBoxContainer/PanelContainer/SubViewportContainer/Workspace/Camera3D" unique_id=603536888]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="UI/VBoxContainer/HBoxContainer/PanelContainer/SubViewportContainer/Workspace" unique_id=427290909]
-material_override = SubResource("StandardMaterial3D_2joj2")
+material_override = SubResource("StandardMaterial3D_ojltk")
 mesh = ExtResource("2_tfb3h")
 
 [node name="PainterHUD" type="Control" parent="UI/VBoxContainer/HBoxContainer/PanelContainer" unique_id=1369435019 node_paths=PackedStringArray("controller")]

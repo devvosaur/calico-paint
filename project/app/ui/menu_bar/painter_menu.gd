@@ -7,13 +7,13 @@ const TEXTURE_FILE_FILTERS: PackedStringArray = [ "*.png ; PNG" ]
 @export var controller: CalicoPaintController = null
 
 @onready var file_menu: PopupMenu = %File
+@onready var new_texture_dialog: NewTextureDialog = %NewTextureDialog
 
 var mesh_dialog: FileDialog = null
 var texture_dialog: FileDialog = null
 
 func _cmd(k: Key) -> Key:
 	return (KEY_MASK_CMD_OR_CTRL | k) as Key
-
 
 
 func make_dialog(mode: FileDialog.FileMode, filters: PackedStringArray, on_selected: Callable) -> FileDialog:
@@ -43,7 +43,9 @@ func _ready() -> void:
 	# create mesh dialog
 	mesh_dialog = make_dialog(FileDialog.FILE_MODE_OPEN_FILE, MESH_FILE_FILTERS, set_mesh)
 	texture_dialog = make_dialog(FileDialog.FILE_MODE_SAVE_FILE,TEXTURE_FILE_FILTERS, export_texture)
-	
+	new_texture_dialog.confirmed.connect(_on_new_texture_confirmed)
+
+
 func load_mesh(path: String) -> Mesh:
 	var doc: GLTFDocument = GLTFDocument.new()
 	var state: GLTFState = GLTFState.new()
@@ -82,16 +84,26 @@ func set_mesh(path: String) -> void:
 		controller.set_mesh(mesh)
 
 
+func _on_new_texture_confirmed() -> void:
+	set_texture(new_texture_dialog.get_texture_size())
+
+
+func set_texture(i_size: Vector2i) -> void:
+	if controller:
+		controller.uv_texture_size = i_size
+
+
 func _on_file_item(item: int) -> void:
 	match item:
 		FileItem.OPEN_MESH:
 			open_mesh_dialog()
 		FileItem.NEW_TEXTURE:
-			pass
+			open_new_texture_dialog()
 		FileItem.EXPORT:
 			open_texture_dialog()
 
-func open_dialog(dialog: FileDialog) -> void:
+
+func open_dialog(dialog: Window) -> void:
 	dialog.popup_centered_ratio(0.6)
 
 
@@ -110,3 +122,7 @@ func export_texture(path: String) -> void:
 
 func open_mesh_dialog() -> void:
 	open_dialog(mesh_dialog)
+
+
+func open_new_texture_dialog() -> void:
+	new_texture_dialog.popup_centered()

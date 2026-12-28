@@ -8,6 +8,7 @@
 #include <godot_cpp/classes/input_event.hpp>
 #include <godot_cpp/classes/array_mesh.hpp>
 #include <godot_cpp/classes/standard_material3d.hpp>
+#include <godot_cpp/classes/rendering_device.hpp>
 
 namespace calico
 {
@@ -45,6 +46,7 @@ public:
 	void stroke_stabilizer_set_sample_count(uint32_t i_count);
 	void stroke_stabilizer_set_leash_length(float i_leash);
 private:
+	void recreate_target_texture(Vector2i i_size, RenderingDevice::DataFormat i_format = RenderingDevice::DATA_FORMAT_R16G16B16A16_SFLOAT);
 	void _notification(int what);
 	void cleanup();
 	void update_workspace_extent();

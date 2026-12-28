@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://cwbvd888mn708"]
 
 [ext_resource type="Script" uid="uid://xao357tjwm6" path="res://app/ui/menu_bar/painter_menu.gd" id="1_oyad0"]
+[ext_resource type="PackedScene" uid="uid://byaedf3wrkkka" path="res://app/ui/menu_bar/new_texture_dialog.tscn" id="2_nua81"]
 
 [node name="MenuBar" type="MenuBar" unique_id=1730190372]
 script = ExtResource("1_oyad0")
@@ -8,3 +9,6 @@ script = ExtResource("1_oyad0")
 [node name="File" type="PopupMenu" parent="." unique_id=1179477901]
 unique_name_in_owner = true
 title = "File"
+
+[node name="NewTextureDialog" parent="." unique_id=139226998 instance=ExtResource("2_nua81")]
+unique_name_in_owner = true

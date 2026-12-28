@@ -84,19 +84,7 @@ void CalicoPaintController::_ready()
 	
 	
 	// create uv texture
-	RENDER_THREAD_DISPATCH(
-	   [uv_sz=uv_texture_size, uv_texture=uv_texture, painter=paint_session, display_material=display_material]()->void
-	   {
-		   RDContext ctx;
-		   ctx.rd = RenderingServer::get_singleton()->get_rendering_device();
-		   RID tex_res = ctx.create_texture2d(RenderingDevice::DATA_FORMAT_R16G16B16A16_SFLOAT, uv_sz, RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT);
-		   ctx.rd->texture_clear(tex_res, Color{0.f, 0.f, 0.f, 1.f }, 0, 1, 0, 1);
-		   uv_texture->set_texture_rd_rid(tex_res);
-		   painter->set_target_texture(uv_texture);
-		   
-		   display_material->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, painter->get_work_texture());
-	   }
-	);
+	recreate_target_texture(uv_texture_size);
 	
 	// send camera update
 	update_camera_data();
@@ -124,6 +112,28 @@ void CalicoPaintController::stroke_stabilizer_set_leash_length(float i_leash)
 {
 	ERR_FAIL_COND_MSG(stroke_builder.has_pending_strokes(), "cannot change stabilizer parameters while there are pending strokes");
 	stroke_builder.setup(stroke_builder.get_sample_count(), i_leash);
+}
+
+
+void CalicoPaintController::recreate_target_texture(Vector2i i_size, RenderingDevice::DataFormat i_format /* = RenderingDevice::DATA_FORMAT_R16G16B16A16_SFLOAT*/)
+{
+	RENDER_THREAD_DISPATCH(
+		[uv_sz = i_size, fmt = i_format, uv_texture = uv_texture, painter = paint_session, display_material = display_material]() -> void
+		{
+			RDContext ctx;
+			ctx.rd = RenderingServer::get_singleton()->get_rendering_device();
+			RID tex_res = ctx.create_texture2d(fmt, uv_sz, RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_FROM_BIT | RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT);
+			ctx.rd->texture_clear(tex_res, Color{ 0.f, 0.f, 0.f, 1.f }, 0, 1, 0, 1);
+			RID old_texture = uv_texture->get_texture_rd_rid();
+			uv_texture->set_texture_rd_rid(tex_res);
+			painter->set_target_texture(uv_texture); // if old_texture is valid, this does not destroy the texture RID and bound materials update the value
+			ctx.texture_destroy(old_texture); // clear old texture if any
+
+			// replace texture: work texture is reset to RID() and to a valid texture. This destroys the texture RID(which is not the texture RD RID...) and recreates it 
+			// reset the material texture. Another solution could be to keep the old work texture alive until the new one is ready and swap it 
+			display_material->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, painter->get_work_texture());
+		}
+	);
 }
 
 void CalicoPaintController::_notification(int what)
@@ -326,6 +336,9 @@ void CalicoPaintController::set_default_mesh(const Ref<ArrayMesh>& i_mesh)
 void CalicoPaintController::set_uv_texture_size(Vector2i i_uv_sz)
 {
 	uv_texture_size = i_uv_sz.max(Vector2i{ 0, 0 });
+
+	recreate_target_texture(uv_texture_size);
+
 }
 
 Ref<Texture2D> CalicoPaintController::get_target_texture() const

@@ -1,0 +1,61 @@
+[gd_scene format=3 uid="uid://byaedf3wrkkka"]
+
+[ext_resource type="Script" uid="uid://ctyn653ec1avc" path="res://app/ui/menu_bar/new_texture_dialog.gd" id="1_n5q1r"]
+[ext_resource type="Theme" uid="uid://bjmlwsxiqtx4t" path="res://assets/default_theme.theme" id="1_r8ekr"]
+
+[node name="NewTextureDialog" type="ConfirmationDialog" unique_id=139226998]
+oversampling_override = 1.0
+title = "New Texture..."
+position = Vector2i(0, 36)
+size = Vector2i(412, 256)
+dialog_autowrap = true
+script = ExtResource("1_n5q1r")
+
+[node name="MarginContainer" type="MarginContainer" parent="." unique_id=329299678]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = -49.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme = ExtResource("1_r8ekr")
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 4
+theme_override_constants/margin_bottom = 16
+
+[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer" unique_id=1630936571]
+layout_mode = 2
+alignment = 1
+
+[node name="Warning" type="RichTextLabel" parent="MarginContainer/VBoxContainer" unique_id=670634452]
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = true
+text = "[b]Note[/b]
+The current texture will be discarded. A new squared texture will be created with the specified size."
+
+[node name="HSeparator" type="HSeparator" parent="MarginContainer/VBoxContainer" unique_id=518415718]
+layout_mode = 2
+
+[node name="HBoxContainer" type="HBoxContainer" parent="MarginContainer/VBoxContainer" unique_id=464950840]
+layout_mode = 2
+theme_override_constants/separation = 49
+alignment = 1
+
+[node name="Label" type="Label" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=796859169]
+layout_mode = 2
+text = "Texture Size"
+
+[node name="SizeBox" type="SpinBox" parent="MarginContainer/VBoxContainer/HBoxContainer" unique_id=1691349733]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 16.0
+max_value = 8192.0
+value = 2048.0
+alignment = 1
