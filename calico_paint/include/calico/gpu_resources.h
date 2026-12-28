@@ -42,6 +42,7 @@ struct RenderPipelineCreateInfo
 	int64_t framebuffer_fmt;
 	int64_t vertex_fmt;
 	RenderingDevice::TextureSamples samples;
+	RenderingDevice::PolygonFrontFace front_face;
 	RenderingDevice::PolygonCullMode cull_mode;
 	RenderingDevice::RenderPrimitive primitive_type;
 	bool depth_test;

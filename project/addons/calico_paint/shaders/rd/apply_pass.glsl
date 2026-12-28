@@ -3,8 +3,8 @@
 
 // quad in ndc XYZ coordinates
 const vec3 fullscreen_quad[6] = {
-    vec3(-1.f, -1.f, 0.f), vec3(-1.f, 1.f, 0.f), vec3(1.f, -1.f, 0.f),  // top-left, bottom-left, top-right
-    vec3(-1.f, 1.f, 0.f), vec3(1.f, 1.f, 0.f), vec3(1.f, -1.f, 0.f) // bottom-left, bottom-right, top-right
+    vec3(-1.f, -1.f, 0.f), vec3(1.f, -1.f, 0.f), vec3(-1.f, 1.f, 0.f),  // top-left, top-right, bottom-left 
+    vec3(-1.f, 1.f, 0.f), vec3(1.f, -1.f, 0.f), vec3(1.f, 1.f, 0.f) // bottom-left, top-right, bottom-right 
 };
 
 layout(location=0) out vec2 uv;

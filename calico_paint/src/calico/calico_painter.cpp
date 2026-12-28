@@ -281,6 +281,7 @@ void CalicoPainter::PainterImpl::initialize()
 			.framebuffer_fmt = framebuffers[FB_UV_ISLANDS].fmt,
 			.vertex_fmt = vertex_fmt,
 			.samples = RenderingDevice::TEXTURE_SAMPLES_1,
+			.front_face = RenderingDevice::POLYGON_FRONT_FACE_CLOCKWISE,
 			.cull_mode = RenderingDevice::POLYGON_CULL_DISABLED,
 			.primitive_type = RenderingDevice::RENDER_PRIMITIVE_TRIANGLES,
 			.depth_test = false,
@@ -313,6 +314,7 @@ void CalicoPainter::PainterImpl::initialize()
 			.framebuffer_fmt = framebuffers[FB_DEPTH].fmt,
 			.vertex_fmt = vertex_fmt,
 			.samples = RenderingDevice::TEXTURE_SAMPLES_1,
+			.front_face = RenderingDevice::POLYGON_FRONT_FACE_CLOCKWISE,
 			.cull_mode = RenderingDevice::POLYGON_CULL_BACK,
 			.primitive_type = RenderingDevice::RENDER_PRIMITIVE_TRIANGLES,
 			.depth_test = true,
@@ -345,6 +347,7 @@ void CalicoPainter::PainterImpl::initialize()
 			.framebuffer_fmt = framebuffers[FB_STAMP].fmt,
 			.vertex_fmt = vertex_fmt,
 			.samples = RenderingDevice::TEXTURE_SAMPLES_1,
+			.front_face = RenderingDevice::POLYGON_FRONT_FACE_CLOCKWISE,
 			.cull_mode = RenderingDevice::POLYGON_CULL_DISABLED, // we are working with triangles in uv space
 			.primitive_type = RenderingDevice::RENDER_PRIMITIVE_TRIANGLES,
 			.depth_test = false,
@@ -651,6 +654,7 @@ void CalicoPainter::PainterImpl::set_target_texture(RID i_rs_texture)
 			.framebuffer_fmt = framebuffers[FB_APPLY].fmt,
 			.vertex_fmt = -1,
 			.samples = RenderingDevice::TEXTURE_SAMPLES_1,
+			.front_face = RenderingDevice::POLYGON_FRONT_FACE_CLOCKWISE,
 			.cull_mode = RenderingDevice::POLYGON_CULL_DISABLED, // we are working with triangles in uv space
 			.primitive_type = RenderingDevice::RENDER_PRIMITIVE_TRIANGLES,
 			.depth_test = false,

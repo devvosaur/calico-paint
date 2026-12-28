@@ -128,7 +128,7 @@ Pipeline RDContext::render_pipeline_create(const RenderPipelineCreateInfo &info)
 	ms_state->set_sample_count(info.samples);
 	Ref<RDPipelineRasterizationState> raster_state = memnew(RDPipelineRasterizationState);
 	raster_state->set_cull_mode(info.cull_mode);
-	raster_state->set_front_face(RenderingDevice::POLYGON_FRONT_FACE_COUNTER_CLOCKWISE);
+	raster_state->set_front_face(info.front_face);
 	raster_state->set_wireframe(false);
 	Ref<RDPipelineDepthStencilState> ds_state = memnew(RDPipelineDepthStencilState);
 	ds_state->set_enable_depth_test(info.depth_test);
