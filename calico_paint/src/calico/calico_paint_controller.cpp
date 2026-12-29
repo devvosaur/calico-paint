@@ -139,6 +139,11 @@ void CalicoPaintController::stroke_stabilizer_set_leash_length(float i_leash)
 }
 
 
+Vector2 CalicoPaintController::to_paint_position(const Vector2& i_pos) const
+{
+	return viewport_container ? viewport_container->make_canvas_position_local(i_pos) : i_pos;
+}
+
 void CalicoPaintController::recreate_target_texture(Vector2i i_size, RenderingDevice::DataFormat i_format /* = RenderingDevice::DATA_FORMAT_R16G16B16A16_SFLOAT*/)
 {
 	RENDER_THREAD_DISPATCH(
@@ -209,6 +214,12 @@ void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
 	{
 		if (p_event->is_action_released(actions.paint))
 		{
+			if (stroke_builder.is_empty())
+			{
+				// mouse was not moved during painting. Push a sample with no tilt and max pressure
+				const Vector2 pos = to_paint_position(get_viewport()->get_mouse_position());
+				stroke_builder.add_sample(pos, Vector2(0.f, 0.f), 1.f);
+			}
 			painted_since_tick = false;
 			request_commit();
 			input_mode = INPUT_MODE_NONE;
@@ -219,7 +230,7 @@ void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
 		if (mm_evt.is_valid())
 		{
 			// if there is a viewport container, convert input into its space
-			const Vector2 pos = viewport_container ? viewport_container->make_canvas_position_local(mm_evt->get_position()) : mm_evt->get_position();
+			const Vector2 pos = to_paint_position(mm_evt->get_position());
 			stroke_builder.add_sample(pos, mm_evt->get_tilt(), mm_evt->get_pressure());
 			painted_since_tick = true;
 		}
