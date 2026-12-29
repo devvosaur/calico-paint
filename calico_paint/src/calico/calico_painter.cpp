@@ -29,6 +29,8 @@ constexpr RenderingDevice::DataFormat STROKE_FORMAT = RenderingDevice::DATA_FORM
 static const BitField<RenderingDevice::TextureUsageBits> STROKE_STAMP_USAGE = RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT;
 constexpr RenderingDevice::DataFormat UV_ISLAND_FORMAT = RenderingDevice::DATA_FORMAT_R8_UNORM;
 static const BitField<RenderingDevice::TextureUsageBits> UV_ISLAND_MASK_USAGE = RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_STORAGE_BIT;
+constexpr RenderingDevice::DataFormat UV_DILATION_MAP_ROW_OFFSET_FORMAT = RenderingDevice::DATA_FORMAT_R8_SINT;
+static const BitField<RenderingDevice::TextureUsageBits> UV_DILATION_MAP_ROW_OFFSET_USAGE = RenderingDevice::TEXTURE_USAGE_STORAGE_BIT;
 constexpr RenderingDevice::DataFormat UV_DILATION_MAP_FORMAT = RenderingDevice::DATA_FORMAT_R8G8_SINT;
 static const BitField<RenderingDevice::TextureUsageBits> UV_DILATION_MAP_USAGE = RenderingDevice::TEXTURE_USAGE_STORAGE_BIT;
 constexpr RenderingDevice::TextureSamples SAMPLE_COUNT = RenderingDevice::TEXTURE_SAMPLES_1;
@@ -1216,7 +1218,7 @@ void CalicoPainter::PainterImpl::build_dilation_map()
 	RID uv_island_mask = ctx.create_texture2d(UV_ISLAND_FORMAT, uv_space_size, UV_ISLAND_MASK_USAGE, &uv_island_mask_texture_name);
 	framebuffers[FB_UV_ISLANDS].framebuffer = ctx.rd->framebuffer_create({ uv_island_mask }, framebuffers[FB_UV_ISLANDS].fmt);
 	constexpr gpu::vec4 mask_color{ .x = 1.f, .y = 1.f, .z = 1.f, .w = 1.f };
-	
+
 	copy_buf.resize(sizeof(gpu::vec4));
 	std::memcpy(copy_buf.ptrw(), &mask_color, sizeof(gpu::vec4));
 	ctx.draw_pass(passes[PASS_FILL_UV_ISLANDS],
@@ -1232,12 +1234,17 @@ void CalicoPainter::PainterImpl::build_dilation_map()
 	// compute the dilation map from the island mask
 	const uint32_t size_x = Math::division_round_up((uint32_t)uv_space_size.x, BUILD_DILATION_MAP_DIM_X);
 	const uint32_t size_y = Math::division_round_up((uint32_t)uv_space_size.y, BUILD_DILATION_MAP_DIM_Y);
-	
+
+
+	static const String dilation_map_row_offset_texture_name{ "[TMP] UV DILATION MAP ROW OFFSET" };
+	RID dilation_map_row_offset_texture = ctx.create_texture2d(UV_DILATION_MAP_ROW_OFFSET_FORMAT, uv_space_size, UV_DILATION_MAP_ROW_OFFSET_USAGE, &dilation_map_row_offset_texture_name);
+
 	static const String bdm_set_name{ "build_dilation_map_uset" };
 	Pass& bdm_pass = passes[PASS_BUILD_DILATION_MAP];
 	ctx.uniform_set_create(
 		{
 			u_image(uv_island_mask, BIND_UV_ISLAND_MASK_IMG),
+			u_image(dilation_map_row_offset_texture, BIND_UV_DILATION_MAP_ROW_OFFSET_IMG),
 			u_image(dilation_map_texture, BIND_UV_DILATION_MAP_IMG)
 		}, bdm_pass.pso.shader, SET_ID, bdm_pass.uset, &bdm_set_name
 	);
@@ -1245,17 +1252,26 @@ void CalicoPainter::PainterImpl::build_dilation_map()
 	// find a radius that scales with uv space size
 	gpu::DilationMapInfo data{ .dilation_radius = gpu::uint(Math::clamp(Math::max(uv_space_size.x, uv_space_size.y) / 256, 1, 32)) };
 	copy_buf.resize(sizeof(gpu::DilationMapInfo));
-	std::memcpy(copy_buf.ptrw(), &data, sizeof(gpu::DilationMapInfo));
 
-	ctx.compute_pass(bdm_pass,
-		ComputePassParams{
-			.push_constants = copy_buf,
-			.group_size_x = size_x,
-			.group_size_y = size_y,
-			.group_size_z = 1
-		}
-	);
+	constexpr gpu::uint pass_indices[2] = { DILATION_MAP_PASS_ROWS, DILATION_MAP_PASS_COLS };
+	for (gpu::uint idx : pass_indices)
+	{
+		data.pass_idx = idx;
+		std::memcpy(copy_buf.ptrw(), &data, sizeof(gpu::DilationMapInfo));
+
+		ctx.compute_pass(bdm_pass,
+			ComputePassParams{
+				.push_constants = copy_buf,
+				.group_size_x = size_x,
+				.group_size_y = size_y,
+				.group_size_z = 1
+			}
+		);
+	}
+	
+
 	ctx.uniform_set_destroy(bdm_pass.uset);
+	ctx.texture_destroy(dilation_map_row_offset_texture);
 	ctx.texture_destroy(uv_island_mask);
 }
 

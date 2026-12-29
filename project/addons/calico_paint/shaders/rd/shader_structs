@@ -46,6 +46,7 @@ struct Brush
 struct DilationMapInfo
 {
     uint dilation_radius; // radius for the dilation map. The kernel size is dilation_radius * 2 + 1
+    uint pass_idx; // dilation map pass index
     uint _pad[3];
 };
 

@@ -4,8 +4,12 @@
 // stroke format is R16_UNORM for uniform precision in [0, 1]
 #define STROKE_FMT r16 
 #define UV_ISLAND_MASK_FMT r8
+#define UV_DILATION_MAP_ROW_OFFSET_FMT r8i
 #define UV_DILATION_MAP_FMT rg8i
 
+
+#define DILATION_MAP_PASS_ROWS			0U
+#define DILATION_MAP_PASS_COLS			1U
 
 // painting mesh vertex format
 #define VERT_ATTR_POSITION      0U
@@ -17,17 +21,18 @@
 
 // binding points
 
-#define BIND_SCENE						0
-#define BIND_LIN_SAMPLER				1
-#define BIND_BRUSH_DATA					2
-#define BIND_STROKE_SEGMENTS			3
-#define BIND_STROKE_OVERLAY_IMG			4
-#define BIND_DEPTH_TEX					5
-#define BIND_STROKE_OVERLAY_TEX			6
-#define BIND_SRC_TEX                    7
-#define BIND_STAMP_UV_TEX               8
-#define BIND_UV_ISLAND_MASK_IMG         9
-#define BIND_UV_DILATION_MAP_IMG       10
+#define BIND_SCENE								0
+#define BIND_LIN_SAMPLER						1
+#define BIND_BRUSH_DATA							2
+#define BIND_STROKE_SEGMENTS					3
+#define BIND_STROKE_OVERLAY_IMG					4
+#define BIND_DEPTH_TEX							5
+#define BIND_STROKE_OVERLAY_TEX					6
+#define BIND_SRC_TEX							7
+#define BIND_STAMP_UV_TEX						8
+#define BIND_UV_ISLAND_MASK_IMG					9
+#define BIND_UV_DILATION_MAP_ROW_OFFSET_IMG		10
+#define BIND_UV_DILATION_MAP_IMG				11
 
 
 // compute workgroup local size
@@ -36,7 +41,6 @@
 #define ACCUMULATE_WORKGROUP_DIM_Y		WORKGROUP_DEFAULT_SIDE
 
 #define BUILD_DILATION_MAP_DIM_X        WORKGROUP_DEFAULT_SIDE
-#define BUILD_DILATION_MAP_DIM_Y        WORKGROUP_DEFAULT_SIDE      
-
+#define BUILD_DILATION_MAP_DIM_Y        WORKGROUP_DEFAULT_SIDE
 
 #endif // CALICO_SHADER_DATA_MODEL
