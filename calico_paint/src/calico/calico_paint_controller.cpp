@@ -216,8 +216,11 @@ void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
 		{
 			if (stroke_builder.is_empty())
 			{
-				// mouse was not moved during painting. Push a sample with no tilt and max pressure
-				const Vector2 pos = to_paint_position(get_viewport()->get_mouse_position());
+				// mouse was not moved during painting. Push a sample with max pressure and no tilt
+				// read the position from the event: at the time of writing,the viewport one can be wrong/stale when using a pen (see https://github.com/godotengine/godot/pull/123211)
+				const Ref<InputEventMouse> mouse_evt = p_event;
+				const Vector2 raw = mouse_evt.is_valid() ? mouse_evt->get_position() : get_viewport()->get_mouse_position();
+				const Vector2 pos = to_paint_position(raw);
 				stroke_builder.add_sample(pos, Vector2(0.f, 0.f), 1.f);
 			}
 			painted_since_tick = false;

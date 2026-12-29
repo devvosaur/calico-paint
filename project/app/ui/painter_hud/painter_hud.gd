@@ -8,6 +8,7 @@ const THEME_STABILIZER_COLOR: StringName = &"stabilizer_color"
 @export var controller: CalicoPaintController = null
 
 var mouse_within_bounds: bool = false
+var mouse_pos: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
 	if !controller:
@@ -40,6 +41,10 @@ func _process(_d: float) -> void:
 		queue_redraw()
 
 
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		mouse_pos = event.position
+
 func _draw() -> void:
 	if !controller:
 		return
@@ -47,11 +52,9 @@ func _draw() -> void:
 	if !mouse_within_bounds:
 		return
 	
-	var mouse_pos: Vector2 = get_local_mouse_position()
 	var brush: CalicoBrush = controller.get_brush()
 	var r: float = brush.get_radius()
 	var leash: float = controller.stroke_stabilizer_leash_length
-	
 	var brush_outline_color: Color = Color(.77, .77, .77, .77)
 	if has_theme_color(THEME_BRUSH_OUTLINE_COLOR, THEME_SCOPE):
 		brush_outline_color = get_theme_color(THEME_BRUSH_OUTLINE_COLOR, THEME_SCOPE)
@@ -61,6 +64,3 @@ func _draw() -> void:
 	
 	draw_circle(mouse_pos, r, brush_outline_color, false)
 	draw_circle(mouse_pos, leash, stabilizer_color, false)
-	
-	
-		
