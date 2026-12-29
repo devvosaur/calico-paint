@@ -145,6 +145,7 @@ private:
 	gpu::StrokeBatchInfo stroke_batch = {};
 	LocalVector<gpu::StrokeSegment> strokes = {};
 	// dirty flags
+	bool mesh_changed = true;
 	bool scene_buf_dirty = true;
 	bool brush_buf_dirty = true;
 	bool needs_dilation_map = true;
@@ -734,6 +735,7 @@ void CalicoPainter::PainterImpl::set_mesh(PackedVector3Array vertices, PackedVec
 	mesh.vertex_array = ctx.rd->vertex_array_create(vert_count, vertex_fmt, mesh.vertex_buffers);
 	mesh.vertex_fmt = vertex_fmt;
 
+	mesh_changed = true;
 	needs_dilation_map = true;
 }
 
@@ -979,7 +981,8 @@ void CalicoPainter::PainterImpl::flush()
 {
 	ERR_FAIL_COND(!ctx.rd->texture_is_valid(target_texture) || !ctx.rd->texture_is_valid(depth_texture) || !mesh.is_valid());
 	
-	bool needs_depth = scene_buf_dirty;
+	bool needs_depth = scene_buf_dirty || mesh_changed;
+	mesh_changed = false; // clear mesh changed
 	if (scene_buf_dirty)
 	{
 		update_scene_buffer();
