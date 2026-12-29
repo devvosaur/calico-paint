@@ -52,6 +52,7 @@ private:
 	void update_workspace_extent();
 	void viewport_resized();
 	void update_camera_data();
+	void update_stabilizer(double delta);
 	void update_paint_session(bool commit = false);
 	void request_commit();
 	static void _bind_methods();
@@ -83,9 +84,16 @@ private:
 	OrbitCamera orbit = OrbitCamera{};
 	
 	InputMode input_mode = INPUT_MODE_NONE;
-	
+	bool painted_since_tick = false; // whether, during painting, a sample was pushed to the stabilizer, regardless of whether it was accepted or not
+	double paint_elapsed_since_sample = 0.f; // elapsed time since last sample in paint mode. Used to push samples when the mouse does not move and the last stroke is still far from the mouse location
+
 	bool initialized = false;
 	
+
+	// PAINT_IDLE_THRESHOLD_S is the time interval used to detect whether the mouse is idle while painting
+	static constexpr double PAINT_IDLE_THRESHOLD_S = 30e-3; // seconds
+	// PAINT_REPEAT_INTERVAL_S is the time interval used to repeat the last (valid) sample when idle. This matches a slow 125 Hz mouse.
+	static constexpr double PAINT_REPEAT_INTERVAL_S = 1.0 / 125.0;
 };
 }
 

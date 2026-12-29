@@ -18,6 +18,10 @@ public:
 	void drain_strokes(LocalVector<gpu::StrokeSegment>& o_strokes);
 	uint32_t get_sample_count() const { return sample_count; }
 	float get_leash_length() const { return leash_length; }
+	bool is_empty() const { return counter == 0; }
+	// re-add the last sample, unchanged
+	void repeat_last_sample();
+
 private:
 	struct Sample
 	{
@@ -42,14 +46,18 @@ private:
 	};
 	REQUIRE_PODLIKE(Sample)
 
+	void add_sample(const Sample& s);
+
+	uint32_t get_last_sample_idx() const { return (counter - 1) % sample_count; }
 	static gpu::StrokePoint to_stroke_point(const Sample& s);
 	static gpu::StrokeSegment make_segment(const Sample& a, const Sample& b);
 
+	// LocalVector uses uint32_t indices by default
 	uint32_t sample_count = 1; // number of samples used for the rolling mean. The first sample_count samples will be averaged on fewer samples
+	uint32_t counter = 0;
 	float leash_length = 0.f; // reject samples that are closer than this to the last sample. Set to 0 to disable
 	float leash_sq = 0.f; 
 	LocalVector<Sample> samples = {};
-	std::size_t counter = 0;
 	Sample last_avg_sample = {};
 	LocalVector<gpu::StrokeSegment> pending_strokes = {};
 };

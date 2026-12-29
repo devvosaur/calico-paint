@@ -32,14 +32,24 @@ void StrokeBuilder::clear()
 }
 void StrokeBuilder::add_sample(Vector2 pos, Vector2 tilt, float pressure)
 {
+	add_sample(Sample{
+		.x = pos.x,
+		.y = pos.y,
+		.tilt_x = tilt.x,
+		.tilt_y = tilt.y,
+		.pressure = pressure
+	});
+}
+
+void StrokeBuilder::add_sample(const Sample& sample)
+{
 	bool first = counter == 0;
 	if (!first)
 	{
-		std::size_t idx = (counter - 1) % sample_count;
 		// decide whether to reject the sample, using the last averaged sample
 		const Sample& last = last_avg_sample;
-		float dx = static_cast<float>(pos.x - last.x);
-		float dy = static_cast<float>(pos.y - last.y);
+		float dx = static_cast<float>(sample.x - last.x);
+		float dy = static_cast<float>(sample.y - last.y);
 		float dist_sq = dx * dx + dy * dy;
 		if (dist_sq < leash_sq)
 		{
@@ -47,16 +57,12 @@ void StrokeBuilder::add_sample(Vector2 pos, Vector2 tilt, float pressure)
 			return;
 		}
 	}
-	
+
 	{
 		// add
-		std::size_t idx = counter % sample_count; // this is the first available index
+		uint32_t idx = counter % sample_count; // this is the first available index
 		Sample& cur = samples[idx];
-		cur.x = pos.x;
-		cur.y = pos.y;
-		cur.tilt_x = tilt.x;
-		cur.tilt_y = tilt.y;
-		cur.pressure = pressure;
+		cur = sample;
 		// increment cursor
 		++counter;
 	}
@@ -69,12 +75,12 @@ void StrokeBuilder::add_sample(Vector2 pos, Vector2 tilt, float pressure)
 	}
 
 	// emit segment
-	const std::size_t window = Math::min(counter, std::size_t{ sample_count });
-	std::size_t last = counter - 1; // safe: counter > 1
+	const uint32_t window = Math::min(counter, sample_count);
+	uint32_t last = counter - 1; // safe: counter > 1
 	Sample result = samples[last % sample_count]; // start from last sample
-	for (std::size_t i = 1; i < window; ++i)
+	for (uint32_t i = 1; i < window; ++i)
 	{
-		const std::size_t idx = (last - i) % sample_count; // decrement within window. This is safe since last >= window thanks to how window is computed, so no underflow error
+		const uint32_t idx = (last - i) % sample_count; // decrement within window. This is safe since last >= window thanks to how window is computed, so no underflow error
 		result += samples[idx];
 	}
 	result /= window;
@@ -93,10 +99,20 @@ void StrokeBuilder::finish_stroke()
 
 void StrokeBuilder::drain_strokes(LocalVector<gpu::StrokeSegment>& o_strokes)
 {
-	const std::size_t count = pending_strokes.size();
+	const uint32_t count = pending_strokes.size();
 	o_strokes.resize(count);
 	std::memcpy(o_strokes.ptr(), pending_strokes.ptr(), count * sizeof(gpu::StrokeSegment));
 	pending_strokes.clear(); // clear pending strokes
+}
+
+void StrokeBuilder::repeat_last_sample()
+{
+	if (!is_empty())
+	{
+		const Sample& s = samples[get_last_sample_idx()];
+		add_sample(s);
+
+	}
 }
 
 StrokeBuilder::Sample& StrokeBuilder::Sample::operator+=(const Sample& other)

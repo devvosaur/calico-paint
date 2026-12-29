@@ -98,8 +98,32 @@ void CalicoPaintController::_process(double delta)
 	{
 		return;
 	}
+	
+	update_stabilizer(delta);
 	// flush any pending strokes
 	update_paint_session();
+}
+
+void CalicoPaintController::update_stabilizer(double delta)
+{
+	if (input_mode != INPUT_MODE_PAINT || painted_since_tick)
+	{
+		// not painting or we pushed a sample
+		painted_since_tick = false;
+		paint_elapsed_since_sample = 0.;
+		return;
+	}
+
+	// accumulate
+	paint_elapsed_since_sample += delta;
+	
+	// while the accumulated time is still above the idle threshold, push as many samples as possible (paying PAINT_REPEAT_INTERVAL_S time each time)
+	// this ensures that paint_elapsed_since_sample is in [PAINT_IDLE_THRESHOLD_S - PAINT_REPEAT_INTERVAL_S, PAINT_IDLE_THRESHOLD_S)  after this function
+	while (paint_elapsed_since_sample >= PAINT_IDLE_THRESHOLD_S)
+	{
+		stroke_builder.repeat_last_sample();
+		paint_elapsed_since_sample -= PAINT_REPEAT_INTERVAL_S;
+	}
 }
 
 void CalicoPaintController::stroke_stabilizer_set_sample_count(uint32_t i_count)
@@ -185,6 +209,7 @@ void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
 	{
 		if (p_event->is_action_released(actions.paint))
 		{
+			painted_since_tick = false;
 			request_commit();
 			input_mode = INPUT_MODE_NONE;
 			Input::get_singleton()->set_use_accumulated_input(true); // no longer painting: return to accumulated inputs
@@ -196,6 +221,7 @@ void CalicoPaintController::_unhandled_input(const Ref<InputEvent>& p_event)
 			// if there is a viewport container, convert input into its space
 			const Vector2 pos = viewport_container ? viewport_container->make_canvas_position_local(mm_evt->get_position()) : mm_evt->get_position();
 			stroke_builder.add_sample(pos, mm_evt->get_tilt(), mm_evt->get_pressure());
+			painted_since_tick = true;
 		}
 		return;
 	}
